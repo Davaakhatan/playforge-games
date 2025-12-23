@@ -117,7 +117,7 @@ export default class GameOverScene extends Phaser.Scene {
 
     playAgainButton.on('pointerdown', () => {
       soundManager.playMenuSelect();
-      this.scene.start('GameScene');
+      this.scene.start('GameScene', { playerData: null });
     });
 
     // Menu button
@@ -164,12 +164,12 @@ export default class GameOverScene extends Phaser.Scene {
     // Keyboard shortcuts
     this.input.keyboard.once('keydown-SPACE', () => {
       soundManager.playMenuSelect();
-      this.scene.start('GameScene');
+      this.scene.start('GameScene', { playerData: null });
     });
 
     this.input.keyboard.once('keydown-ENTER', () => {
       soundManager.playMenuSelect();
-      this.scene.start('GameScene');
+      this.scene.start('GameScene', { playerData: null });
     });
 
     this.input.keyboard.once('keydown-ESC', () => {

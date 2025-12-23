@@ -65,7 +65,7 @@ export default class MenuScene extends Phaser.Scene {
 
     playButton.on('pointerdown', () => {
       soundManager.playMenuSelect();
-      this.scene.start('GameScene');
+      this.scene.start('GameScene', { playerData: null });
     });
 
     // Controls info
@@ -132,12 +132,12 @@ export default class MenuScene extends Phaser.Scene {
     // Keyboard shortcut to start
     this.input.keyboard.once('keydown-SPACE', () => {
       soundManager.playMenuSelect();
-      this.scene.start('GameScene');
+      this.scene.start('GameScene', { playerData: null });
     });
 
     this.input.keyboard.once('keydown-ENTER', () => {
       soundManager.playMenuSelect();
-      this.scene.start('GameScene');
+      this.scene.start('GameScene', { playerData: null });
     });
   }
 
