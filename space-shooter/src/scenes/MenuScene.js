@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { soundManager } from '../utils/SoundManager.js';
+import playforge from '../utils/PlayforgeSDK.js';
 
 export default class MenuScene extends Phaser.Scene {
   constructor() {
@@ -11,6 +12,9 @@ export default class MenuScene extends Phaser.Scene {
 
     // Initialize sound manager
     soundManager.init();
+
+    // Notify Playforge Hub that game is loaded
+    playforge.notifyGameLoaded();
 
     // Animated starfield background
     this.stars = [];

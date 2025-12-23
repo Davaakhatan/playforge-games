@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { soundManager } from '../utils/SoundManager.js';
+import playforge from '../utils/PlayforgeSDK.js';
 
 export default class GameOverScene extends Phaser.Scene {
   constructor() {
@@ -14,6 +15,9 @@ export default class GameOverScene extends Phaser.Scene {
 
   create() {
     const { width, height } = this.cameras.main;
+
+    // Submit score to Playforge Hub
+    this.submitScoreToHub();
 
     // Animated starfield background
     this.stars = [];
@@ -176,6 +180,30 @@ export default class GameOverScene extends Phaser.Scene {
       soundManager.playMenuSelect();
       this.scene.start('MenuScene');
     });
+  }
+
+  async submitScoreToHub() {
+    try {
+      const result = await playforge.submitScore({
+        score: this.finalScore,
+        wave: this.finalWave,
+        metadata: {
+          isNewHighScore: this.isNewHighScore,
+        },
+      });
+
+      if (result.success) {
+        console.log('Score submitted to Playforge Hub:', result);
+        // Notify hub of game over
+        playforge.notifyGameOver({
+          score: this.finalScore,
+          wave: this.finalWave,
+          rank: result.entry?.rank,
+        });
+      }
+    } catch (error) {
+      console.error('Failed to submit score:', error);
+    }
   }
 
   update() {

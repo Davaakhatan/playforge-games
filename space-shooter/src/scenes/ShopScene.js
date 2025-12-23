@@ -49,20 +49,36 @@ export default class ShopScene extends Phaser.Scene {
     title.setOrigin(0.5);
 
     // Wave completed text
-    const waveText = this.add.text(width / 2, 100, `Wave ${this.playerData.wave} Complete!`, {
+    const waveText = this.add.text(width / 2, 95, `Wave ${this.playerData.wave - 1} Complete!`, {
       fontSize: '24px',
       fontFamily: 'Arial',
       color: '#ffff00'
     });
     waveText.setOrigin(0.5);
 
-    // Coins display
-    this.coinsText = this.add.text(width / 2, 140, `Coins: ${this.playerData.coins}`, {
-      fontSize: '28px',
+    // Instructions
+    const instructionText = this.add.text(width / 2, 125, 'Click on upgrades to buy them with coins!', {
+      fontSize: '16px',
       fontFamily: 'Arial',
+      color: '#aaaaaa'
+    });
+    instructionText.setOrigin(0.5);
+
+    // Coins display with icon
+    this.coinsText = this.add.text(width / 2, 160, `COINS: ${this.playerData.coins}`, {
+      fontSize: '32px',
+      fontFamily: 'Arial Black',
       color: '#ffd700'
     });
     this.coinsText.setOrigin(0.5);
+
+    // Current weapon display
+    const weaponInfo = this.add.text(width / 2, 195, `Current Weapon: ${this.playerData.weapon.toUpperCase()} (Lv.${this.playerData.weaponLevel})`, {
+      fontSize: '16px',
+      fontFamily: 'Arial',
+      color: '#00ffff'
+    });
+    weaponInfo.setOrigin(0.5);
 
     // Upgrade options
     this.createUpgradeOptions();
@@ -105,8 +121,8 @@ export default class ShopScene extends Phaser.Scene {
 
   createUpgradeOptions() {
     const { width } = this.cameras.main;
-    const startY = 200;
-    const spacing = 90;
+    const startY = 240;
+    const spacing = 80;
 
     const upgrades = [
       {

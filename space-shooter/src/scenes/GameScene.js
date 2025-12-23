@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { soundManager } from '../utils/SoundManager.js';
+import playforge from '../utils/PlayforgeSDK.js';
 
 export default class GameScene extends Phaser.Scene {
   constructor() {
@@ -34,6 +35,13 @@ export default class GameScene extends Phaser.Scene {
     this.joystickBase = null;
     this.joystickThumb = null;
     this.joystickPointer = null;
+
+    // Pause state
+    this.isPaused = false;
+    this.pauseMenu = null;
+
+    // Wave spawning state - prevents early wave completion
+    this.waveSpawning = true;
   }
 
   create() {
@@ -41,6 +49,11 @@ export default class GameScene extends Phaser.Scene {
 
     // Initialize sound
     soundManager.init();
+
+    // Notify Playforge Hub that game has started
+    if (this.wave === 1) {
+      playforge.notifyGameStart();
+    }
     soundManager.startMusic();
 
     // Parallax starfield background
@@ -190,6 +203,110 @@ export default class GameScene extends Phaser.Scene {
       right: Phaser.Input.Keyboard.KeyCodes.D
     });
     this.spaceKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+
+    // ESC key for pause menu
+    this.escKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
+    this.escKey.on('down', () => {
+      if (this.gameOver) return;
+      this.togglePause();
+    });
+  }
+
+  togglePause() {
+    this.isPaused = !this.isPaused;
+
+    if (this.isPaused) {
+      this.showPauseMenu();
+      this.physics.pause();
+      soundManager.stopMusic();
+    } else {
+      this.hidePauseMenu();
+      this.physics.resume();
+      soundManager.startMusic();
+    }
+  }
+
+  showPauseMenu() {
+    const { width, height } = this.cameras.main;
+
+    // Darken background
+    this.pauseOverlay = this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.7);
+    this.pauseOverlay.setDepth(200);
+
+    // Pause menu container
+    this.pauseMenu = this.add.container(width / 2, height / 2);
+    this.pauseMenu.setDepth(201);
+
+    // Title
+    const title = this.add.text(0, -120, 'PAUSED', {
+      fontSize: '48px',
+      fontFamily: 'Arial Black',
+      color: '#ffffff'
+    });
+    title.setOrigin(0.5);
+
+    // Resume button
+    const resumeBtn = this.add.text(0, -30, '[ RESUME ]', {
+      fontSize: '28px',
+      fontFamily: 'Arial',
+      color: '#00ff00'
+    });
+    resumeBtn.setOrigin(0.5);
+    resumeBtn.setInteractive({ useHandCursor: true });
+    resumeBtn.on('pointerover', () => resumeBtn.setColor('#ffff00'));
+    resumeBtn.on('pointerout', () => resumeBtn.setColor('#00ff00'));
+    resumeBtn.on('pointerdown', () => this.togglePause());
+
+    // Restart button
+    const restartBtn = this.add.text(0, 30, '[ RESTART ]', {
+      fontSize: '28px',
+      fontFamily: 'Arial',
+      color: '#ffaa00'
+    });
+    restartBtn.setOrigin(0.5);
+    restartBtn.setInteractive({ useHandCursor: true });
+    restartBtn.on('pointerover', () => restartBtn.setColor('#ffff00'));
+    restartBtn.on('pointerout', () => restartBtn.setColor('#ffaa00'));
+    restartBtn.on('pointerdown', () => {
+      soundManager.stopMusic();
+      this.scene.start('GameScene', { playerData: null });
+    });
+
+    // Main menu button
+    const menuBtn = this.add.text(0, 90, '[ MAIN MENU ]', {
+      fontSize: '28px',
+      fontFamily: 'Arial',
+      color: '#888888'
+    });
+    menuBtn.setOrigin(0.5);
+    menuBtn.setInteractive({ useHandCursor: true });
+    menuBtn.on('pointerover', () => menuBtn.setColor('#ffffff'));
+    menuBtn.on('pointerout', () => menuBtn.setColor('#888888'));
+    menuBtn.on('pointerdown', () => {
+      soundManager.stopMusic();
+      this.scene.start('MenuScene');
+    });
+
+    // Instructions
+    const instructions = this.add.text(0, 160, 'Press ESC to resume', {
+      fontSize: '16px',
+      fontFamily: 'Arial',
+      color: '#666666'
+    });
+    instructions.setOrigin(0.5);
+
+    this.pauseMenu.add([title, resumeBtn, restartBtn, menuBtn, instructions]);
+  }
+
+  hidePauseMenu() {
+    if (this.pauseOverlay) {
+      this.pauseOverlay.destroy();
+      this.pauseOverlay = null;
+    }
+    if (this.pauseMenu) {
+      this.pauseMenu.destroy();
+      this.pauseMenu = null;
+    }
   }
 
   createTouchControls(width, height) {
@@ -320,7 +437,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   update(time) {
-    if (this.gameOver) return;
+    if (this.gameOver || this.isPaused) return;
 
     const { height, width } = this.cameras.main;
 
@@ -590,7 +707,11 @@ export default class GameScene extends Phaser.Scene {
   }
 
   spawnWave() {
-    const enemyCount = 4 + this.wave * 2;
+    // Mark wave as spawning to prevent early completion
+    this.waveSpawning = true;
+
+    // Enemies: start with 4, add 1 per wave
+    const enemyCount = 4 + this.wave;
     const { width } = this.cameras.main;
 
     const waveAnnounce = this.add.text(width / 2, 300, `WAVE ${this.wave}`, {
@@ -601,6 +722,24 @@ export default class GameScene extends Phaser.Scene {
       strokeThickness: 6
     });
     waveAnnounce.setOrigin(0.5);
+
+    // Show tip about shop on first wave
+    if (this.wave === 1) {
+      const tipText = this.add.text(width / 2, 360, 'Complete wave to access UPGRADE SHOP!', {
+        fontSize: '18px',
+        fontFamily: 'Arial',
+        color: '#00ffaa'
+      });
+      tipText.setOrigin(0.5);
+      this.tweens.add({
+        targets: tipText,
+        alpha: 0,
+        duration: 3000,
+        delay: 2000,
+        onComplete: () => tipText.destroy()
+      });
+    }
+
     this.tweens.add({
       targets: waveAnnounce,
       alpha: 0,
@@ -609,15 +748,25 @@ export default class GameScene extends Phaser.Scene {
       onComplete: () => waveAnnounce.destroy()
     });
 
+    // Spawn enemies with 600ms delay between each
     for (let i = 0; i < enemyCount; i++) {
-      this.time.delayedCall(i * 400, () => {
+      const isLastEnemy = i === enemyCount - 1;
+      this.time.delayedCall(i * 600 + 500, () => {
         if (this.gameOver) return;
         this.spawnEnemy();
+
+        // Mark spawning complete after last enemy
+        if (isLastEnemy) {
+          this.waveSpawning = false;
+        }
       });
     }
   }
 
   spawnBoss() {
+    // Mark wave as spawning to prevent early completion
+    this.waveSpawning = true;
+
     const { width } = this.cameras.main;
 
     soundManager.playBossWarning();
@@ -684,6 +833,9 @@ export default class GameScene extends Phaser.Scene {
 
   startBossAttackPattern() {
     if (!this.boss || !this.boss.active) return;
+
+    // Boss is ready, wave spawning complete
+    this.waveSpawning = false;
 
     // Boss movement pattern
     this.tweens.add({
@@ -781,13 +933,14 @@ export default class GameScene extends Phaser.Scene {
     const x = Phaser.Math.Between(60, width - 60);
     const y = -60;
 
+    // Slower enemy speeds for easier gameplay
     const enemyTypes = [
-      { ship: 'ship4', health: 1, speed: 120, points: 100, scale: 0.5 },
-      { ship: 'ship5', health: 1, speed: 180, points: 150, scale: 0.45 },
-      { ship: 'ship6', health: 2, speed: 100, points: 200, scale: 0.55 },
-      { ship: 'ship7', health: 4, speed: 60, points: 400, scale: 0.6 },
-      { ship: 'ship8', health: 2, speed: 140, points: 250, scale: 0.5 },
-      { ship: 'ship9', health: 3, speed: 90, points: 350, scale: 0.55 },
+      { ship: 'ship4', health: 1, speed: 60, points: 100, scale: 0.5 },
+      { ship: 'ship5', health: 1, speed: 80, points: 150, scale: 0.45 },
+      { ship: 'ship6', health: 2, speed: 50, points: 200, scale: 0.55 },
+      { ship: 'ship7', health: 4, speed: 40, points: 400, scale: 0.6 },
+      { ship: 'ship8', health: 2, speed: 70, points: 250, scale: 0.5 },
+      { ship: 'ship9', health: 3, speed: 55, points: 350, scale: 0.55 },
     ];
 
     let typeIndex;
@@ -1121,6 +1274,9 @@ export default class GameScene extends Phaser.Scene {
   }
 
   checkWaveCompletion() {
+    // Don't check while enemies are still spawning
+    if (this.waveSpawning) return;
+
     const activeEnemies = this.enemies.countActive();
 
     if (this.isBossWave) {
@@ -1135,6 +1291,10 @@ export default class GameScene extends Phaser.Scene {
   }
 
   goToShop() {
+    // Prevent multiple triggers
+    if (this.waveSpawning) return;
+    this.waveSpawning = true;
+
     soundManager.stopMusic();
 
     this.wave++;
