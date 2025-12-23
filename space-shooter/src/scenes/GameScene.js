@@ -30,6 +30,10 @@ export default class GameScene extends Phaser.Scene {
     this.bossDefeated = false;
     this.boss = null;
 
+    // Elite wave modifiers (every 3rd wave except boss waves)
+    this.isEliteWave = !this.isBossWave && this.wave >= 3 && this.wave % 3 === 0;
+    this.eliteModifier = this.getEliteModifier();
+
     // Touch controls state
     this.touchMoving = false;
     this.touchShooting = false;
@@ -58,6 +62,20 @@ export default class GameScene extends Phaser.Scene {
     this.sessionBossKills = 0;
     this.sessionCoins = 0;
     this.sessionBombsUsed = 0;
+  }
+
+  getEliteModifier() {
+    if (!this.isEliteWave) return null;
+
+    const modifiers = [
+      { name: 'SWARM', description: 'Double enemies!', effect: 'double' },
+      { name: 'BLITZ', description: 'Faster enemies!', effect: 'fast' },
+      { name: 'ELITE SQUAD', description: 'Stronger enemies!', effect: 'elite' },
+      { name: 'METEOR STORM', description: 'Incoming asteroids!', effect: 'meteors' },
+      { name: 'BULLET HELL', description: 'More enemy fire!', effect: 'bullets' },
+    ];
+
+    return Phaser.Utils.Array.GetRandom(modifiers);
   }
 
   create() {
@@ -104,6 +122,12 @@ export default class GameScene extends Phaser.Scene {
     // Collisions
     this.setupCollisions();
 
+    // Check for start with shield from shop
+    const playerData = this.scene.settings.data?.playerData;
+    if (playerData?.startWithShield) {
+      this.activateStartShield();
+    }
+
     // Start wave
     if (this.isBossWave) {
       this.spawnBoss();
@@ -113,6 +137,18 @@ export default class GameScene extends Phaser.Scene {
 
     // Timers
     this.setupTimers();
+  }
+
+  activateStartShield() {
+    this.isShieldActive = true;
+    this.shieldSprite.setVisible(true);
+    this.showPowerupText('SHIELD READY!', '#00ffff');
+
+    const shieldDuration = 8000 + this.shieldLevel * 2000;
+    this.time.delayedCall(shieldDuration, () => {
+      this.isShieldActive = false;
+      this.shieldSprite.setVisible(false);
+    });
   }
 
   createStarfield(width, height) {
@@ -635,6 +671,9 @@ export default class GameScene extends Phaser.Scene {
       case 'missile':
         this.shootMissile();
         break;
+      case 'plasma':
+        this.shootPlasma();
+        break;
       default:
         this.shootLaser();
     }
@@ -760,6 +799,53 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
+  shootPlasma() {
+    soundManager.playLaser();
+
+    const plasmaCount = this.weaponLevel >= 3 ? 2 : 1;
+
+    for (let i = 0; i < plasmaCount; i++) {
+      const offsetX = plasmaCount > 1 ? (i === 0 ? -15 : 15) : 0;
+
+      const plasma = this.bullets.get(this.player.x + offsetX, this.player.y - 40, 'missile8');
+      if (plasma) {
+        plasma.setActive(true);
+        plasma.setVisible(true);
+        plasma.setScale(0.7);
+        plasma.setAngle(180);
+        plasma.setVelocityY(-500);
+        plasma.setTint(0xff00ff);
+        plasma.setData('damage', this.weaponLevel + 2);
+        plasma.setData('piercing', true);
+
+        // Plasma trail effect
+        const trail = this.add.rectangle(plasma.x, plasma.y + 20, 6, 30, 0xff00ff, 0.5);
+        this.tweens.add({
+          targets: trail,
+          alpha: 0,
+          scaleX: 0.1,
+          duration: 200,
+          onComplete: () => trail.destroy()
+        });
+      }
+    }
+
+    // At weapon level 5, add a charged center shot
+    if (this.weaponLevel >= 5 && !this.isRapidFire) {
+      const chargedPlasma = this.bullets.get(this.player.x, this.player.y - 50, 'missile9');
+      if (chargedPlasma) {
+        chargedPlasma.setActive(true);
+        chargedPlasma.setVisible(true);
+        chargedPlasma.setScale(0.9);
+        chargedPlasma.setAngle(180);
+        chargedPlasma.setVelocityY(-400);
+        chargedPlasma.setTint(0xaa00ff);
+        chargedPlasma.setData('damage', this.weaponLevel * 2);
+        chargedPlasma.setData('piercing', true);
+      }
+    }
+  }
+
   updateBeam() {
     this.clearBeam();
 
@@ -815,17 +901,70 @@ export default class GameScene extends Phaser.Scene {
     this.waveSpawning = true;
 
     // Enemies: start with 4, add 1 per wave
-    const enemyCount = 4 + this.wave;
+    let enemyCount = 4 + this.wave;
     const { width } = this.cameras.main;
 
-    const waveAnnounce = this.add.text(width / 2, 300, `WAVE ${this.wave}`, {
+    // Apply elite modifier effects
+    if (this.isEliteWave && this.eliteModifier) {
+      if (this.eliteModifier.effect === 'double') {
+        enemyCount *= 2;
+      }
+    }
+
+    const waveColor = this.isEliteWave ? '#ff00ff' : '#ffff00';
+    const waveStroke = this.isEliteWave ? '#880088' : '#ff6600';
+
+    const waveAnnounce = this.add.text(width / 2, 280, `WAVE ${this.wave}`, {
       fontSize: '56px',
       fontFamily: 'Arial Black',
-      color: '#ffff00',
-      stroke: '#ff6600',
+      color: waveColor,
+      stroke: waveStroke,
       strokeThickness: 6
     });
     waveAnnounce.setOrigin(0.5);
+
+    // Show elite modifier
+    if (this.isEliteWave && this.eliteModifier) {
+      const modifierText = this.add.text(width / 2, 340, `⚡ ${this.eliteModifier.name} ⚡`, {
+        fontSize: '32px',
+        fontFamily: 'Arial Black',
+        color: '#ff00ff'
+      });
+      modifierText.setOrigin(0.5);
+
+      const descText = this.add.text(width / 2, 380, this.eliteModifier.description, {
+        fontSize: '20px',
+        fontFamily: 'Arial',
+        color: '#ffaaff'
+      });
+      descText.setOrigin(0.5);
+
+      this.tweens.add({
+        targets: [modifierText, descText],
+        alpha: 0,
+        scale: 1.2,
+        duration: 2500,
+        onComplete: () => {
+          modifierText.destroy();
+          descText.destroy();
+        }
+      });
+
+      // Start meteor storm if that's the modifier
+      if (this.eliteModifier.effect === 'meteors') {
+        this.startMeteorStorm();
+      }
+
+      // Increase enemy fire rate if bullet hell
+      if (this.eliteModifier.effect === 'bullets') {
+        this.time.addEvent({
+          delay: 800,
+          callback: this.enemyShoot,
+          callbackScope: this,
+          loop: true
+        });
+      }
+    }
 
     // Show tip about shop on first wave
     if (this.wave === 1) {
@@ -901,13 +1040,27 @@ export default class GameScene extends Phaser.Scene {
   createBoss(width) {
     const bossHealth = 50 + this.wave * 10;
 
-    this.boss = this.enemies.create(width / 2, -100, 'ship7');
-    this.boss.setScale(1.5);
+    // Different boss types based on wave milestones
+    const bossTypes = [
+      { ship: 'ship7', name: 'DESTROYER', color: 0xff0000, pattern: 'spread' },      // Wave 5
+      { ship: 'ship8', name: 'GUARDIAN', color: 0x00ff00, pattern: 'circular' },     // Wave 10
+      { ship: 'ship9', name: 'OVERLORD', color: 0x0088ff, pattern: 'laser' },        // Wave 15
+      { ship: 'ship6', name: 'NIGHTMARE', color: 0xff00ff, pattern: 'chaos' },       // Wave 20
+      { ship: 'ship5', name: 'DOOM BRINGER', color: 0xffaa00, pattern: 'ultimate' }, // Wave 25+
+    ];
+
+    const bossIndex = Math.min(Math.floor(this.wave / 5) - 1, bossTypes.length - 1);
+    const bossType = bossTypes[bossIndex];
+
+    this.boss = this.enemies.create(width / 2, -100, bossType.ship);
+    this.boss.setScale(1.5 + bossIndex * 0.1);
     this.boss.setData('health', bossHealth);
     this.boss.setData('maxHealth', bossHealth);
     this.boss.setData('points', 2000 + this.wave * 500);
     this.boss.setData('isBoss', true);
     this.boss.setData('phase', 1);
+    this.boss.setData('bossType', bossType.pattern);
+    this.boss.setTint(bossType.color);
 
     // Boss health bar
     this.bossHealthBarBg = this.add.rectangle(width / 2, 140, 400, 20, 0x333333);
@@ -915,13 +1068,14 @@ export default class GameScene extends Phaser.Scene {
     this.bossHealthBarBg.setDepth(50);
     this.bossHealthBar.setDepth(51);
 
-    const bossLabel = this.add.text(width / 2, 115, 'BOSS', {
+    const bossLabel = this.add.text(width / 2, 115, bossType.name, {
       fontSize: '20px',
       fontFamily: 'Arial Black',
-      color: '#ff0000'
+      color: '#' + bossType.color.toString(16).padStart(6, '0')
     });
     bossLabel.setOrigin(0.5);
     bossLabel.setDepth(50);
+    this.bossLabel = bossLabel;
 
     // Boss entrance
     this.tweens.add({
@@ -963,51 +1117,118 @@ export default class GameScene extends Phaser.Scene {
     if (!this.boss || !this.boss.active || this.gameOver) return;
 
     const phase = this.boss.getData('phase');
+    const bossType = this.boss.getData('bossType');
 
-    // Pattern based on phase
-    if (phase === 1) {
-      // Spread shot
-      for (let i = -2; i <= 2; i++) {
-        const bullet = this.enemyBullets.get(this.boss.x + i * 30, this.boss.y + 40, 'missile7');
-        if (bullet) {
-          bullet.setActive(true);
-          bullet.setVisible(true);
-          bullet.setScale(0.6);
-          const angle = Phaser.Math.DegToRad(90 + i * 15);
-          bullet.setVelocity(Math.cos(angle) * 200, Math.sin(angle) * 200);
-          bullet.setRotation(angle + Math.PI / 2);
-        }
+    // Different attack patterns based on boss type
+    switch (bossType) {
+      case 'spread':
+        this.bossPatternSpread(phase);
+        break;
+      case 'circular':
+        this.bossPatternCircular(phase);
+        break;
+      case 'laser':
+        this.bossPatternLaser(phase);
+        break;
+      case 'chaos':
+        this.bossPatternChaos(phase);
+        break;
+      case 'ultimate':
+        this.bossPatternUltimate(phase);
+        break;
+      default:
+        this.bossPatternSpread(phase);
+    }
+
+    soundManager.playHit();
+  }
+
+  bossPatternSpread(phase) {
+    const spreadCount = phase === 3 ? 7 : phase === 2 ? 5 : 3;
+    for (let i = -Math.floor(spreadCount / 2); i <= Math.floor(spreadCount / 2); i++) {
+      const bullet = this.enemyBullets.get(this.boss.x + i * 25, this.boss.y + 40, 'missile7');
+      if (bullet) {
+        bullet.setActive(true);
+        bullet.setVisible(true);
+        bullet.setScale(0.6);
+        const angle = Phaser.Math.DegToRad(90 + i * 12);
+        const speed = 180 + phase * 20;
+        bullet.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+        bullet.setRotation(angle + Math.PI / 2);
       }
-    } else if (phase === 2) {
-      // Circular pattern
-      for (let i = 0; i < 8; i++) {
-        const bullet = this.enemyBullets.get(this.boss.x, this.boss.y + 30, 'missile10');
-        if (bullet) {
-          bullet.setActive(true);
-          bullet.setVisible(true);
-          bullet.setScale(0.5);
-          const angle = Phaser.Math.DegToRad(i * 45);
-          bullet.setVelocity(Math.cos(angle) * 180, Math.sin(angle) * 180);
-          bullet.setRotation(angle + Math.PI / 2);
-        }
+    }
+  }
+
+  bossPatternCircular(phase) {
+    const bulletCount = 8 + phase * 4;
+    const rotationOffset = Date.now() / 500; // Rotating pattern
+    for (let i = 0; i < bulletCount; i++) {
+      const bullet = this.enemyBullets.get(this.boss.x, this.boss.y + 30, 'missile10');
+      if (bullet) {
+        bullet.setActive(true);
+        bullet.setVisible(true);
+        bullet.setScale(0.5);
+        const angle = Phaser.Math.DegToRad((i * 360 / bulletCount) + rotationOffset);
+        const speed = 150 + phase * 30;
+        bullet.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+        bullet.setRotation(angle + Math.PI / 2);
       }
-    } else {
-      // Aimed shots + spread
-      const angle = Phaser.Math.Angle.Between(this.boss.x, this.boss.y, this.player.x, this.player.y);
-      for (let i = -1; i <= 1; i++) {
+    }
+  }
+
+  bossPatternLaser(phase) {
+    // Aimed laser beams at player
+    const angle = Phaser.Math.Angle.Between(this.boss.x, this.boss.y, this.player.x, this.player.y);
+    const beamCount = phase;
+    for (let i = 0; i < beamCount; i++) {
+      this.time.delayedCall(i * 150, () => {
+        if (!this.boss || !this.boss.active) return;
         const bullet = this.enemyBullets.get(this.boss.x, this.boss.y + 40, 'missile4');
         if (bullet) {
           bullet.setActive(true);
           bullet.setVisible(true);
-          bullet.setScale(0.7);
-          const spreadAngle = angle + i * 0.2;
-          bullet.setVelocity(Math.cos(spreadAngle) * 250, Math.sin(spreadAngle) * 250);
-          bullet.setRotation(spreadAngle + Math.PI / 2);
+          bullet.setScale(0.8);
+          const speed = 300 + phase * 50;
+          bullet.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+          bullet.setRotation(angle + Math.PI / 2);
         }
+      });
+    }
+  }
+
+  bossPatternChaos(phase) {
+    // Random chaotic bullets
+    const bulletCount = 6 + phase * 3;
+    for (let i = 0; i < bulletCount; i++) {
+      const bullet = this.enemyBullets.get(
+        this.boss.x + Phaser.Math.Between(-60, 60),
+        this.boss.y + 30,
+        `missile${Phaser.Math.Between(4, 10)}`
+      );
+      if (bullet) {
+        bullet.setActive(true);
+        bullet.setVisible(true);
+        bullet.setScale(0.5);
+        const angle = Phaser.Math.DegToRad(Phaser.Math.Between(60, 120));
+        const speed = Phaser.Math.Between(100, 250);
+        bullet.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+        bullet.setRotation(angle + Math.PI / 2);
       }
     }
+  }
 
-    soundManager.playHit();
+  bossPatternUltimate(phase) {
+    // Combination of all patterns
+    if (phase === 1) {
+      this.bossPatternSpread(2);
+    } else if (phase === 2) {
+      this.bossPatternCircular(2);
+      this.bossPatternLaser(1);
+    } else {
+      this.bossPatternCircular(3);
+      this.bossPatternLaser(2);
+      this.time.delayedCall(400, () => this.bossPatternChaos(1));
+    }
   }
 
   updateBoss() {
@@ -1033,20 +1254,20 @@ export default class GameScene extends Phaser.Scene {
   }
 
   spawnEnemy() {
-    const { width } = this.cameras.main;
+    const { width, height } = this.cameras.main;
     const x = Phaser.Math.Between(60, width - 60);
     const y = -60;
 
     // More enemy ship varieties with different behaviors
     const enemyTypes = [
-      { ship: 'ship2', health: 1, speed: 70, points: 80, scale: 0.45 },   // Fast scout
-      { ship: 'ship3', health: 2, speed: 55, points: 120, scale: 0.5 },   // Light fighter
-      { ship: 'ship4', health: 1, speed: 60, points: 100, scale: 0.5 },   // Basic
-      { ship: 'ship5', health: 1, speed: 80, points: 150, scale: 0.45 },  // Agile
-      { ship: 'ship6', health: 2, speed: 50, points: 200, scale: 0.55 },  // Medium
-      { ship: 'ship7', health: 4, speed: 40, points: 400, scale: 0.6 },   // Heavy
-      { ship: 'ship8', health: 2, speed: 70, points: 250, scale: 0.5 },   // Elite
-      { ship: 'ship9', health: 3, speed: 55, points: 350, scale: 0.55 }, // Captain
+      { ship: 'ship2', health: 1, speed: 70, points: 80, scale: 0.45, behavior: 'straight' },   // Fast scout
+      { ship: 'ship3', health: 2, speed: 55, points: 120, scale: 0.5, behavior: 'zigzag' },     // Light fighter
+      { ship: 'ship4', health: 1, speed: 60, points: 100, scale: 0.5, behavior: 'straight' },   // Basic
+      { ship: 'ship5', health: 1, speed: 80, points: 150, scale: 0.45, behavior: 'dive' },      // Agile diver
+      { ship: 'ship6', health: 2, speed: 50, points: 200, scale: 0.55, behavior: 'zigzag' },    // Medium
+      { ship: 'ship7', health: 4, speed: 40, points: 400, scale: 0.6, behavior: 'tank' },       // Heavy tank
+      { ship: 'ship8', health: 2, speed: 70, points: 250, scale: 0.5, behavior: 'strafe' },     // Elite strafer
+      { ship: 'ship9', health: 3, speed: 55, points: 350, scale: 0.55, behavior: 'miniboss' },  // Mini-boss
     ];
 
     let typeIndex;
@@ -1062,24 +1283,158 @@ export default class GameScene extends Phaser.Scene {
     const enemyType = enemyTypes[typeIndex];
     const enemy = this.enemies.create(x, y, enemyType.ship);
 
+    // Apply elite modifiers
+    let healthMod = 1;
+    let speedMod = 1;
+    let pointsMod = 1;
+
+    if (this.isEliteWave && this.eliteModifier) {
+      if (this.eliteModifier.effect === 'fast') {
+        speedMod = 1.5;
+        pointsMod = 1.3;
+        enemy.setTint(0xffff00);
+      } else if (this.eliteModifier.effect === 'elite') {
+        healthMod = 2;
+        pointsMod = 2;
+        enemy.setTint(0xff00ff);
+      }
+    }
+
+    const baseHealth = enemyType.health + Math.floor(this.wave / 3);
+    const baseSpeed = enemyType.speed + this.wave * 5;
+
     enemy.setScale(enemyType.scale);
-    enemy.setData('health', enemyType.health + Math.floor(this.wave / 3));
-    enemy.setData('maxHealth', enemyType.health + Math.floor(this.wave / 3));
-    enemy.setData('speed', enemyType.speed + this.wave * 5);
-    enemy.setData('points', enemyType.points);
+    enemy.setData('health', Math.ceil(baseHealth * healthMod));
+    enemy.setData('maxHealth', Math.ceil(baseHealth * healthMod));
+    enemy.setData('speed', Math.ceil(baseSpeed * speedMod));
+    enemy.setData('points', Math.ceil(enemyType.points * pointsMod));
     enemy.setData('isBoss', false);
+    enemy.setData('behavior', enemyType.behavior);
     enemy.setVelocityY(enemy.getData('speed'));
 
-    if (typeIndex === 1 || typeIndex === 4) {
-      this.tweens.add({
-        targets: enemy,
-        x: enemy.x + Phaser.Math.Between(-120, 120),
-        duration: 800,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut'
-      });
+    // Apply behavior patterns
+    this.applyEnemyBehavior(enemy, enemyType.behavior, width, height);
+  }
+
+  applyEnemyBehavior(enemy, behavior, width, height) {
+    switch (behavior) {
+      case 'zigzag':
+        this.tweens.add({
+          targets: enemy,
+          x: enemy.x + Phaser.Math.Between(-120, 120),
+          duration: 800,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut'
+        });
+        break;
+
+      case 'dive':
+        // Dive toward player then pull up
+        this.time.delayedCall(500, () => {
+          if (!enemy.active) return;
+          const targetX = this.player.x;
+          const targetY = height - 200;
+          this.tweens.add({
+            targets: enemy,
+            x: targetX,
+            y: targetY,
+            duration: 800,
+            ease: 'Power2',
+            onComplete: () => {
+              if (enemy.active) {
+                enemy.setVelocity(Phaser.Math.Between(-100, 100), -200);
+              }
+            }
+          });
+        });
+        break;
+
+      case 'tank':
+        // Slow, stops and shoots
+        enemy.setVelocityY(enemy.getData('speed') * 0.5);
+        this.time.delayedCall(1500, () => {
+          if (!enemy.active) return;
+          enemy.setVelocityY(0);
+          // Fire barrage
+          for (let i = 0; i < 3; i++) {
+            this.time.delayedCall(i * 300, () => {
+              if (!enemy.active) return;
+              this.enemyFireBurst(enemy, 5);
+            });
+          }
+          this.time.delayedCall(1500, () => {
+            if (enemy.active) enemy.setVelocityY(enemy.getData('speed'));
+          });
+        });
+        break;
+
+      case 'strafe':
+        // Move horizontally while descending slowly
+        enemy.setVelocityY(enemy.getData('speed') * 0.4);
+        enemy.setVelocityX(Phaser.Math.Between(-150, 150));
+        enemy.setBounce(1, 0);
+        enemy.setCollideWorldBounds(true);
+        break;
+
+      case 'miniboss':
+        // Mini-boss: bigger, has shield phase
+        enemy.setScale(enemy.scale * 1.3);
+        enemy.setTint(0xff6600);
+        enemy.setData('health', enemy.getData('health') * 2);
+        enemy.setData('maxHealth', enemy.getData('maxHealth') * 2);
+        enemy.setData('points', enemy.getData('points') * 2);
+
+        // Slower descent with side movement
+        enemy.setVelocityY(enemy.getData('speed') * 0.6);
+        this.tweens.add({
+          targets: enemy,
+          x: enemy.x + 150,
+          duration: 1200,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut'
+        });
+
+        // Mini-boss shoots more
+        const minibossTimer = this.time.addEvent({
+          delay: 1000,
+          callback: () => {
+            if (!enemy.active) {
+              minibossTimer.destroy();
+              return;
+            }
+            this.enemyFireBurst(enemy, 3);
+          },
+          loop: true
+        });
+        break;
+
+      default:
+        // 'straight' - no special behavior
+        break;
     }
+  }
+
+  enemyFireBurst(enemy, count) {
+    if (!enemy.active || this.gameOver) return;
+
+    const spreadAngle = 15;
+    const startAngle = 90 - ((count - 1) * spreadAngle) / 2;
+
+    for (let i = 0; i < count; i++) {
+      const bullet = this.enemyBullets.get(enemy.x, enemy.y + 30, 'missile7');
+      if (bullet) {
+        bullet.setActive(true);
+        bullet.setVisible(true);
+        bullet.setScale(0.5);
+        const angle = Phaser.Math.DegToRad(startAngle + i * spreadAngle);
+        const speed = 200;
+        bullet.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+        bullet.setRotation(angle + Math.PI / 2);
+      }
+    }
+    soundManager.playHit();
   }
 
   spawnMeteor() {
@@ -1095,6 +1450,20 @@ export default class GameScene extends Phaser.Scene {
     meteor.setVelocityY(Phaser.Math.Between(80, 150));
     meteor.setVelocityX(Phaser.Math.Between(-30, 30));
     meteor.setAngularVelocity(Phaser.Math.Between(-100, 100));
+  }
+
+  startMeteorStorm() {
+    // Spawn many meteors rapidly for meteor storm modifier
+    this.meteorStormTimer = this.time.addEvent({
+      delay: 500,
+      callback: () => {
+        if (this.gameOver) return;
+        this.spawnMeteor();
+        this.spawnMeteor(); // Double meteors
+      },
+      callbackScope: this,
+      repeat: 30
+    });
   }
 
   enemyShoot() {
@@ -1127,7 +1496,17 @@ export default class GameScene extends Phaser.Scene {
 
   hitEnemy(bullet, enemy) {
     const damage = bullet.getData('damage') || 1;
-    bullet.destroy();
+    const isPiercing = bullet.getData('piercing');
+
+    // Piercing bullets go through enemies, but only hit each enemy once
+    if (isPiercing) {
+      const hitEnemies = bullet.getData('hitEnemies') || [];
+      if (hitEnemies.includes(enemy)) return;
+      hitEnemies.push(enemy);
+      bullet.setData('hitEnemies', hitEnemies);
+    } else {
+      bullet.destroy();
+    }
 
     const health = enemy.getData('health') - damage;
     enemy.setData('health', health);
@@ -1161,6 +1540,9 @@ export default class GameScene extends Phaser.Scene {
         if (this.bossHealthBar) {
           this.bossHealthBar.destroy();
           this.bossHealthBarBg.destroy();
+        }
+        if (this.bossLabel) {
+          this.bossLabel.destroy();
         }
       } else {
         soundManager.playExplosion();

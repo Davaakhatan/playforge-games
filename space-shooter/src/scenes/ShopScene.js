@@ -148,7 +148,15 @@ export default class ShopScene extends Phaser.Scene {
         value: 'missile',
         cost: 1200,
         description: 'Fire homing missiles that track enemies',
-        condition: () => this.playerData.weapon !== 'missile'
+        condition: () => this.playerData.weapon !== 'missile' && this.playerData.weapon !== 'plasma'
+      },
+      {
+        name: 'Weapon: Plasma Cannon',
+        key: 'weapon',
+        value: 'plasma',
+        cost: 1500,
+        description: 'Piercing plasma that goes through enemies',
+        condition: () => this.playerData.weapon !== 'plasma'
       },
       {
         name: 'Weapon Power +1',
@@ -194,6 +202,23 @@ export default class ShopScene extends Phaser.Scene {
         maxLevel: 9,
         description: 'Screen-clearing bomb (Press B to use)',
         condition: () => this.playerData.bombs < 9
+      },
+      {
+        name: 'Start Shield',
+        key: 'startWithShield',
+        value: true,
+        cost: 200,
+        description: 'Begin next wave with shield active',
+        condition: () => !this.playerData.startWithShield
+      },
+      {
+        name: 'Bomb Pack (x3)',
+        key: 'bombs',
+        cost: 900,
+        increment: 3,
+        maxLevel: 9,
+        description: '3 bombs at discounted price',
+        condition: () => this.playerData.bombs <= 6
       }
     ];
 
