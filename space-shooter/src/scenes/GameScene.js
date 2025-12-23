@@ -42,6 +42,9 @@ export default class GameScene extends Phaser.Scene {
 
     // Wave spawning state - prevents early wave completion
     this.waveSpawning = true;
+
+    // Astronauts rescued count
+    this.astronautsRescued = 0;
   }
 
   create() {
@@ -70,6 +73,11 @@ export default class GameScene extends Phaser.Scene {
     this.powerups = this.physics.add.group();
     this.explosions = this.add.group();
     this.beams = this.add.group(); // For laser beam weapon
+    this.floatingCoins = this.physics.add.group(); // Visual coins to collect
+    this.astronauts = this.physics.add.group(); // Astronauts to rescue
+
+    // Background decorations
+    this.createBackgroundDecorations(width, height);
 
     // UI
     this.createUI(width);
@@ -130,6 +138,42 @@ export default class GameScene extends Phaser.Scene {
       star.setAlpha(0.9);
       star.setData('speed', 2);
       this.starsFront.add(star);
+    }
+  }
+
+  createBackgroundDecorations(width, height) {
+    // Scrolling space station parts in the far background
+    this.bgDecorations = this.add.group();
+
+    // Add a few station/building elements scrolling slowly
+    for (let i = 0; i < 3; i++) {
+      const decorType = Phaser.Math.Between(1, 15);
+      const decor = this.add.image(
+        Phaser.Math.Between(50, width - 50),
+        Phaser.Math.Between(-200, height),
+        `station${decorType}`
+      );
+      decor.setScale(0.15);
+      decor.setAlpha(0.2);
+      decor.setDepth(-10);
+      decor.setData('speed', 0.3);
+      this.bgDecorations.add(decor);
+    }
+
+    // Add some rocket parts floating
+    for (let i = 0; i < 2; i++) {
+      const rocketPartNum = Phaser.Math.Between(1, 20);
+      const rocketPart = this.add.image(
+        Phaser.Math.Between(50, width - 50),
+        Phaser.Math.Between(-100, height),
+        `rocketPart${rocketPartNum}`
+      );
+      rocketPart.setScale(0.12);
+      rocketPart.setAlpha(0.15);
+      rocketPart.setDepth(-10);
+      rocketPart.setData('speed', 0.4);
+      rocketPart.setAngle(Phaser.Math.Between(0, 360));
+      this.bgDecorations.add(rocketPart);
     }
   }
 
@@ -409,6 +453,8 @@ export default class GameScene extends Phaser.Scene {
     this.physics.add.overlap(this.player, this.meteors, this.hitPlayer, null, this);
     this.physics.add.overlap(this.player, this.enemyBullets, this.hitPlayer, null, this);
     this.physics.add.overlap(this.player, this.powerups, this.collectPowerup, null, this);
+    this.physics.add.overlap(this.player, this.floatingCoins, this.collectCoin, null, this);
+    this.physics.add.overlap(this.player, this.astronauts, this.rescueAstronaut, null, this);
   }
 
   setupTimers() {
@@ -431,6 +477,14 @@ export default class GameScene extends Phaser.Scene {
     this.time.addEvent({
       delay: 8000,
       callback: this.spawnPowerup,
+      callbackScope: this,
+      loop: true
+    });
+
+    // Astronaut rescue - spawn stranded astronauts periodically
+    this.time.addEvent({
+      delay: 12000,
+      callback: this.spawnAstronaut,
       callbackScope: this,
       loop: true
     });
@@ -493,6 +547,18 @@ export default class GameScene extends Phaser.Scene {
         }
       });
     });
+
+    // Update background decorations
+    if (this.bgDecorations) {
+      this.bgDecorations.getChildren().forEach(decor => {
+        decor.y += decor.getData('speed');
+        if (decor.y > height + 100) {
+          decor.y = -100;
+          decor.x = Phaser.Math.Between(50, width - 50);
+          decor.setAngle(Phaser.Math.Between(0, 360));
+        }
+      });
+    }
   }
 
   updatePlayerMovement() {
@@ -684,7 +750,8 @@ export default class GameScene extends Phaser.Scene {
             this.createExplosion(enemy.x, enemy.y, enemy.getData('isBoss'));
             const points = enemy.getData('points');
             this.score += points;
-            this.coins += Math.floor(points / 10);
+            const coinCount = enemy.getData('isBoss') ? 20 : Math.ceil(points / 50);
+            this.spawnCoins(enemy.x, enemy.y, coinCount);
             this.updateUI();
 
             if (enemy.getData('isBoss')) {
@@ -933,14 +1000,16 @@ export default class GameScene extends Phaser.Scene {
     const x = Phaser.Math.Between(60, width - 60);
     const y = -60;
 
-    // Slower enemy speeds for easier gameplay
+    // More enemy ship varieties with different behaviors
     const enemyTypes = [
-      { ship: 'ship4', health: 1, speed: 60, points: 100, scale: 0.5 },
-      { ship: 'ship5', health: 1, speed: 80, points: 150, scale: 0.45 },
-      { ship: 'ship6', health: 2, speed: 50, points: 200, scale: 0.55 },
-      { ship: 'ship7', health: 4, speed: 40, points: 400, scale: 0.6 },
-      { ship: 'ship8', health: 2, speed: 70, points: 250, scale: 0.5 },
-      { ship: 'ship9', health: 3, speed: 55, points: 350, scale: 0.55 },
+      { ship: 'ship2', health: 1, speed: 70, points: 80, scale: 0.45 },   // Fast scout
+      { ship: 'ship3', health: 2, speed: 55, points: 120, scale: 0.5 },   // Light fighter
+      { ship: 'ship4', health: 1, speed: 60, points: 100, scale: 0.5 },   // Basic
+      { ship: 'ship5', health: 1, speed: 80, points: 150, scale: 0.45 },  // Agile
+      { ship: 'ship6', health: 2, speed: 50, points: 200, scale: 0.55 },  // Medium
+      { ship: 'ship7', health: 4, speed: 40, points: 400, scale: 0.6 },   // Heavy
+      { ship: 'ship8', health: 2, speed: 70, points: 250, scale: 0.5 },   // Elite
+      { ship: 'ship9', health: 3, speed: 55, points: 350, scale: 0.55 }, // Captain
     ];
 
     let typeIndex;
@@ -1034,7 +1103,11 @@ export default class GameScene extends Phaser.Scene {
 
       const points = enemy.getData('points');
       this.score += points;
-      this.coins += Math.floor(points / 10);
+
+      // Spawn visual coins instead of adding directly
+      const coinCount = isBoss ? 20 : Math.ceil(points / 50);
+      this.spawnCoins(enemy.x, enemy.y, coinCount);
+
       this.updateUI();
 
       if (isBoss) {
@@ -1077,7 +1150,7 @@ export default class GameScene extends Phaser.Scene {
     if (health <= 0) {
       this.createExplosion(meteor.x, meteor.y, true);
       this.score += 50;
-      this.coins += 5;
+      this.spawnCoins(meteor.x, meteor.y, 2);
       this.updateUI();
       soundManager.playExplosion();
       meteor.destroy();
@@ -1195,6 +1268,136 @@ export default class GameScene extends Phaser.Scene {
     });
   }
 
+  spawnCoins(x, y, count) {
+    // Use parts that look like collectibles for coins
+    const coinTextures = ['part1', 'part2', 'part3', 'part4', 'part5'];
+
+    for (let i = 0; i < count; i++) {
+      const coinTexture = Phaser.Utils.Array.GetRandom(coinTextures);
+      const coin = this.floatingCoins.create(x, y, coinTexture);
+
+      coin.setScale(0.5);
+      coin.setTint(0xffd700); // Gold tint
+
+      // Scatter coins outward then fall down
+      const angle = Phaser.Math.FloatBetween(0, Math.PI * 2);
+      const speed = Phaser.Math.Between(80, 180);
+      coin.setVelocity(
+        Math.cos(angle) * speed,
+        Math.sin(angle) * speed - 50
+      );
+
+      // Add gravity-like effect
+      coin.setData('collected', false);
+
+      // Spinning animation
+      this.tweens.add({
+        targets: coin,
+        angle: 360,
+        duration: 1000,
+        repeat: -1
+      });
+
+      // Slow down and fall after scatter
+      this.time.delayedCall(300, () => {
+        if (coin.active) {
+          coin.setVelocity(0, 80);
+        }
+      });
+    }
+  }
+
+  collectCoin(_player, coin) {
+    if (coin.getData('collected')) return;
+    coin.setData('collected', true);
+
+    this.coins += 5;
+    soundManager.playPowerup();
+    this.updateUI();
+
+    // Quick collect animation
+    this.tweens.add({
+      targets: coin,
+      scale: 0,
+      alpha: 0,
+      y: coin.y - 30,
+      duration: 200,
+      onComplete: () => coin.destroy()
+    });
+  }
+
+  spawnAstronaut() {
+    if (this.gameOver) return;
+
+    const { width } = this.cameras.main;
+    const astroNum = Phaser.Math.Between(1, 18);
+
+    const astronaut = this.astronauts.create(
+      Phaser.Math.Between(80, width - 80),
+      -50,
+      `astro${astroNum}`
+    );
+
+    astronaut.setScale(0.6);
+    astronaut.setVelocityY(40);
+    astronaut.setVelocityX(Phaser.Math.Between(-20, 20));
+
+    // Floating/tumbling animation
+    this.tweens.add({
+      targets: astronaut,
+      angle: Phaser.Math.Between(-30, 30),
+      duration: 2000,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut'
+    });
+
+    // Pulsing glow effect
+    this.tweens.add({
+      targets: astronaut,
+      scale: 0.7,
+      duration: 800,
+      yoyo: true,
+      repeat: -1
+    });
+
+    // "HELP!" indicator
+    const helpText = this.add.text(astronaut.x, astronaut.y - 40, 'RESCUE ME!', {
+      fontSize: '12px',
+      fontFamily: 'Arial',
+      color: '#ffff00'
+    });
+    helpText.setOrigin(0.5);
+    astronaut.setData('helpText', helpText);
+
+    // Blinking text
+    this.tweens.add({
+      targets: helpText,
+      alpha: 0.3,
+      duration: 500,
+      yoyo: true,
+      repeat: -1
+    });
+  }
+
+  rescueAstronaut(_player, astronaut) {
+    const helpText = astronaut.getData('helpText');
+    if (helpText) helpText.destroy();
+
+    astronaut.destroy();
+    this.astronautsRescued++;
+
+    // Big bonus for rescue
+    const bonus = 500;
+    this.score += bonus;
+    this.coins += 25;
+    soundManager.playPowerup();
+    this.updateUI();
+
+    // Show rescue message
+    this.showPowerupText(`RESCUED! +${bonus}`, '#ff00ff');
+  }
+
   collectPowerup(_player, powerup) {
     const type = powerup.getData('type');
     powerup.destroy();
@@ -1270,6 +1473,23 @@ export default class GameScene extends Phaser.Scene {
 
     this.meteors.getChildren().forEach(meteor => {
       if (meteor.y > height + 100) meteor.destroy();
+    });
+
+    // Cleanup coins
+    this.floatingCoins.getChildren().forEach(coin => {
+      if (coin.y > height + 50) coin.destroy();
+    });
+
+    // Cleanup astronauts and their help text
+    this.astronauts.getChildren().forEach(astronaut => {
+      const helpText = astronaut.getData('helpText');
+      if (helpText && helpText.active) {
+        helpText.setPosition(astronaut.x, astronaut.y - 40);
+      }
+      if (astronaut.y > height + 100) {
+        if (helpText) helpText.destroy();
+        astronaut.destroy();
+      }
     });
   }
 
