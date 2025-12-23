@@ -1,0 +1,145 @@
+import Phaser from 'phaser';
+
+export default class GameOverScene extends Phaser.Scene {
+  constructor() {
+    super({ key: 'GameOverScene' });
+  }
+
+  init(data) {
+    this.finalScore = data.score || 0;
+    this.finalWave = data.wave || 1;
+    this.isNewHighScore = data.isNewHighScore || false;
+  }
+
+  create() {
+    const { width, height } = this.cameras.main;
+
+    // Animated starfield background
+    this.stars = [];
+    for (let i = 0; i < 100; i++) {
+      const star = this.add.image(
+        Phaser.Math.Between(0, width),
+        Phaser.Math.Between(0, height),
+        'star'
+      );
+      star.setAlpha(Phaser.Math.FloatBetween(0.3, 1));
+      star.speed = Phaser.Math.FloatBetween(0.5, 2);
+      this.stars.push(star);
+    }
+
+    // Game Over title
+    const title = this.add.text(width / 2, 120, 'GAME OVER', {
+      fontSize: '64px',
+      fontFamily: 'Arial Black',
+      color: '#ff3333',
+      stroke: '#660000',
+      strokeThickness: 8
+    });
+    title.setOrigin(0.5);
+
+    // Stats
+    const scoreText = this.add.text(width / 2, 220, `Final Score: ${this.finalScore}`, {
+      fontSize: '36px',
+      fontFamily: 'Arial',
+      color: '#ffffff'
+    });
+    scoreText.setOrigin(0.5);
+
+    const waveText = this.add.text(width / 2, 270, `Waves Survived: ${this.finalWave}`, {
+      fontSize: '28px',
+      fontFamily: 'Arial',
+      color: '#aaaaaa'
+    });
+    waveText.setOrigin(0.5);
+
+    // New high score celebration
+    if (this.isNewHighScore) {
+      const highScoreText = this.add.text(width / 2, 330, 'NEW HIGH SCORE!', {
+        fontSize: '32px',
+        fontFamily: 'Arial Black',
+        color: '#ffff00'
+      });
+      highScoreText.setOrigin(0.5);
+
+      // Pulsing animation
+      this.tweens.add({
+        targets: highScoreText,
+        scale: 1.2,
+        duration: 500,
+        yoyo: true,
+        repeat: -1
+      });
+    }
+
+    // Play again button
+    const playAgainButton = this.add.text(width / 2, 420, '[ PLAY AGAIN ]', {
+      fontSize: '32px',
+      fontFamily: 'Arial',
+      color: '#00ff00'
+    });
+    playAgainButton.setOrigin(0.5);
+    playAgainButton.setInteractive({ useHandCursor: true });
+
+    playAgainButton.on('pointerover', () => {
+      playAgainButton.setColor('#ffff00');
+      playAgainButton.setScale(1.1);
+    });
+
+    playAgainButton.on('pointerout', () => {
+      playAgainButton.setColor('#00ff00');
+      playAgainButton.setScale(1);
+    });
+
+    playAgainButton.on('pointerdown', () => {
+      this.scene.start('GameScene');
+    });
+
+    // Menu button
+    const menuButton = this.add.text(width / 2, 480, '[ MAIN MENU ]', {
+      fontSize: '24px',
+      fontFamily: 'Arial',
+      color: '#888888'
+    });
+    menuButton.setOrigin(0.5);
+    menuButton.setInteractive({ useHandCursor: true });
+
+    menuButton.on('pointerover', () => {
+      menuButton.setColor('#ffffff');
+      menuButton.setScale(1.1);
+    });
+
+    menuButton.on('pointerout', () => {
+      menuButton.setColor('#888888');
+      menuButton.setScale(1);
+    });
+
+    menuButton.on('pointerdown', () => {
+      this.scene.start('MenuScene');
+    });
+
+    // Keyboard shortcuts
+    this.input.keyboard.once('keydown-SPACE', () => {
+      this.scene.start('GameScene');
+    });
+
+    this.input.keyboard.once('keydown-ENTER', () => {
+      this.scene.start('GameScene');
+    });
+
+    this.input.keyboard.once('keydown-ESC', () => {
+      this.scene.start('MenuScene');
+    });
+  }
+
+  update() {
+    // Animate stars
+    const { height } = this.cameras.main;
+    this.stars.forEach(star => {
+      star.y += star.speed;
+      if (star.y > height) {
+        star.y = 0;
+        star.x = Phaser.Math.Between(0, this.cameras.main.width);
+      }
+    });
+  }
+}
