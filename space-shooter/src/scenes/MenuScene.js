@@ -72,8 +72,33 @@ export default class MenuScene extends Phaser.Scene {
       this.scene.start('GameScene', { playerData: null });
     });
 
+    // Leaderboard button
+    const leaderboardButton = this.add.text(width / 2, 380, '[ LEADERBOARD ]', {
+      fontSize: '24px',
+      fontFamily: 'Arial',
+      color: '#ffd700'
+    });
+    leaderboardButton.setOrigin(0.5);
+    leaderboardButton.setInteractive({ useHandCursor: true });
+
+    leaderboardButton.on('pointerover', () => {
+      leaderboardButton.setColor('#ffff00');
+      leaderboardButton.setScale(1.1);
+      soundManager.playMenuSelect();
+    });
+
+    leaderboardButton.on('pointerout', () => {
+      leaderboardButton.setColor('#ffd700');
+      leaderboardButton.setScale(1);
+    });
+
+    leaderboardButton.on('pointerdown', () => {
+      soundManager.playMenuSelect();
+      this.scene.start('LeaderboardScene', { returnScene: 'MenuScene' });
+    });
+
     // Controls info
-    const controls = this.add.text(width / 2, 440,
+    const controls = this.add.text(width / 2, 480,
       'CONTROLS:\nArrow Keys / WASD - Move\nSpace - Shoot\n\nFEATURES:\nBoss Battles every 5 waves\nUpgrade Shop between waves\nMultiple weapon types', {
       fontSize: '16px',
       fontFamily: 'Arial',

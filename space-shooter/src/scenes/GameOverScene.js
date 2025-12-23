@@ -11,6 +11,7 @@ export default class GameOverScene extends Phaser.Scene {
     this.finalScore = data.score || 0;
     this.finalWave = data.wave || 1;
     this.isNewHighScore = data.isNewHighScore || false;
+    this.globalRank = null; // Will be set after score submission
   }
 
   create() {
@@ -124,8 +125,44 @@ export default class GameOverScene extends Phaser.Scene {
       this.scene.start('GameScene', { playerData: null });
     });
 
+    // Global rank display (will be updated after score submission)
+    this.rankText = this.add.text(width / 2, 290, 'Submitting score...', {
+      fontSize: '22px',
+      fontFamily: 'Arial',
+      color: '#00ffff'
+    });
+    this.rankText.setOrigin(0.5);
+
+    // Leaderboard button
+    const leaderboardButton = this.add.text(width / 2, 480, '[ LEADERBOARD ]', {
+      fontSize: '24px',
+      fontFamily: 'Arial',
+      color: '#ffd700'
+    });
+    leaderboardButton.setOrigin(0.5);
+    leaderboardButton.setInteractive({ useHandCursor: true });
+
+    leaderboardButton.on('pointerover', () => {
+      leaderboardButton.setColor('#ffff00');
+      leaderboardButton.setScale(1.1);
+    });
+
+    leaderboardButton.on('pointerout', () => {
+      leaderboardButton.setColor('#ffd700');
+      leaderboardButton.setScale(1);
+    });
+
+    leaderboardButton.on('pointerdown', () => {
+      soundManager.playMenuSelect();
+      this.scene.start('LeaderboardScene', {
+        returnScene: 'GameOverScene',
+        playerScore: this.finalScore,
+        playerRank: this.globalRank
+      });
+    });
+
     // Menu button
-    const menuButton = this.add.text(width / 2, 480, '[ MAIN MENU ]', {
+    const menuButton = this.add.text(width / 2, 530, '[ MAIN MENU ]', {
       fontSize: '24px',
       fontFamily: 'Arial',
       color: '#888888'
@@ -158,7 +195,7 @@ export default class GameOverScene extends Phaser.Scene {
     ];
     const randomTip = Phaser.Utils.Array.GetRandom(tips);
 
-    const tipText = this.add.text(width / 2, 560, randomTip, {
+    const tipText = this.add.text(width / 2, 600, randomTip, {
       fontSize: '16px',
       fontFamily: 'Arial',
       color: '#00aaff'
@@ -192,13 +229,21 @@ export default class GameOverScene extends Phaser.Scene {
         },
       });
 
-      if (result.success) {
+      if (result.success && result.entry) {
         console.log('Score submitted to Playforge Hub:', result);
+        this.globalRank = result.entry.rank;
+
+        // Update rank display if it exists
+        if (this.rankText) {
+          this.rankText.setText(`Global Rank: #${this.globalRank}`);
+          this.rankText.setVisible(true);
+        }
+
         // Notify hub of game over
         playforge.notifyGameOver({
           score: this.finalScore,
           wave: this.finalWave,
-          rank: result.entry?.rank,
+          rank: result.entry.rank,
         });
       }
     } catch (error) {
