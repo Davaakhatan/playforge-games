@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { soundManager } from '../utils/SoundManager.js';
 import playforge from '../utils/PlayforgeSDK.js';
+import achievementManager from '../utils/AchievementManager.js';
 
 export default class GameScene extends Phaser.Scene {
   constructor() {
@@ -45,6 +46,18 @@ export default class GameScene extends Phaser.Scene {
 
     // Astronauts rescued count
     this.astronautsRescued = 0;
+
+    // Bomb inventory
+    this.bombs = playerData.bombs || 0;
+
+    // Magnet effect
+    this.isMagnetActive = false;
+
+    // Session stats for achievements
+    this.sessionKills = 0;
+    this.sessionBossKills = 0;
+    this.sessionCoins = 0;
+    this.sessionBombsUsed = 0;
   }
 
   create() {
@@ -224,6 +237,13 @@ export default class GameScene extends Phaser.Scene {
     });
     this.weaponText.setOrigin(1, 0);
 
+    // Bomb counter
+    this.bombText = this.add.text(16, 118, `Bombs: ${this.bombs}`, {
+      fontSize: '20px',
+      fontFamily: 'Arial',
+      color: '#ff6600'
+    });
+
     // Mute button
     this.muteBtn = this.add.text(width - 16, 80, '[Sound: ON]', {
       fontSize: '14px',
@@ -253,6 +273,13 @@ export default class GameScene extends Phaser.Scene {
     this.escKey.on('down', () => {
       if (this.gameOver) return;
       this.togglePause();
+    });
+
+    // B key for bomb
+    this.bombKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.B);
+    this.bombKey.on('down', () => {
+      if (this.gameOver || this.isPaused) return;
+      this.useBomb();
     });
   }
 
@@ -523,6 +550,16 @@ export default class GameScene extends Phaser.Scene {
       this.updateBeam();
     } else {
       this.clearBeam();
+    }
+
+    // Magnet effect - attract coins to player
+    if (this.isMagnetActive) {
+      this.floatingCoins.getChildren().forEach(coin => {
+        if (!coin.active || coin.getData('collected')) return;
+        const angle = Phaser.Math.Angle.Between(coin.x, coin.y, this.player.x, this.player.y);
+        const speed = 300;
+        coin.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+      });
     }
 
     // Clean up off-screen objects
@@ -1104,6 +1141,10 @@ export default class GameScene extends Phaser.Scene {
       const points = enemy.getData('points');
       this.score += points;
 
+      // Track kills for achievements
+      this.sessionKills++;
+      if (isBoss) this.sessionBossKills++;
+
       // Spawn visual coins instead of adding directly
       const coinCount = isBoss ? 20 : Math.ceil(points / 50);
       this.spawnCoins(enemy.x, enemy.y, coinCount);
@@ -1245,6 +1286,8 @@ export default class GameScene extends Phaser.Scene {
       { texture: 'part47', type: 'health', color: 0x00ff00 },
       { texture: 'part48', type: 'rapid', color: 0xffff00 },
       { texture: 'part49', type: 'shield', color: 0x00ffff },
+      { texture: 'part50', type: 'bomb', color: 0xff6600 },
+      { texture: 'part51', type: 'magnet', color: 0xff00ff },
     ];
 
     const powerupType = Phaser.Utils.Array.GetRandom(powerupTypes);
@@ -1312,6 +1355,7 @@ export default class GameScene extends Phaser.Scene {
     coin.setData('collected', true);
 
     this.coins += 5;
+    this.sessionCoins += 5;
     soundManager.playPowerup();
     this.updateUI();
 
@@ -1427,6 +1471,19 @@ export default class GameScene extends Phaser.Scene {
           this.shieldSprite.setVisible(false);
         });
         break;
+
+      case 'bomb':
+        this.bombs++;
+        this.showPowerupText('+1 BOMB (Press B)', '#ff6600');
+        break;
+
+      case 'magnet':
+        this.isMagnetActive = true;
+        this.showPowerupText('COIN MAGNET!', '#ff00ff');
+        this.time.delayedCall(8000, () => {
+          this.isMagnetActive = false;
+        });
+        break;
     }
 
     this.updateUI();
@@ -1456,6 +1513,84 @@ export default class GameScene extends Phaser.Scene {
     this.scoreText.setText(`Score: ${this.score}`);
     this.livesText.setText(`Lives: ${this.lives}`);
     this.coinsText.setText(`Coins: ${this.coins}`);
+    this.bombText.setText(`Bombs: ${this.bombs}`);
+  }
+
+  useBomb() {
+    if (this.bombs <= 0) return;
+
+    this.bombs--;
+    this.sessionBombsUsed++;
+    this.updateUI();
+    soundManager.playBossDeath();
+
+    const { width, height } = this.cameras.main;
+
+    // Screen flash effect
+    const flash = this.add.rectangle(width / 2, height / 2, width, height, 0xffffff);
+    flash.setDepth(100);
+    this.tweens.add({
+      targets: flash,
+      alpha: 0,
+      duration: 500,
+      onComplete: () => flash.destroy()
+    });
+
+    // Expanding shockwave
+    const shockwave = this.add.circle(this.player.x, this.player.y, 10, 0xff6600, 0.8);
+    shockwave.setStrokeStyle(4, 0xffff00);
+    this.tweens.add({
+      targets: shockwave,
+      radius: Math.max(width, height),
+      alpha: 0,
+      duration: 600,
+      onComplete: () => shockwave.destroy()
+    });
+
+    // Destroy all enemies (except boss, damage boss instead)
+    let totalPoints = 0;
+    let killCount = 0;
+    this.enemies.getChildren().forEach(enemy => {
+      if (!enemy.active) return;
+
+      if (enemy.getData('isBoss')) {
+        // Damage boss by 30%
+        const damage = Math.floor(enemy.getData('maxHealth') * 0.3);
+        const newHealth = enemy.getData('health') - damage;
+        enemy.setData('health', Math.max(1, newHealth));
+        enemy.setTint(0xffffff);
+        this.time.delayedCall(200, () => {
+          if (enemy.active) enemy.clearTint();
+        });
+      } else {
+        totalPoints += enemy.getData('points');
+        killCount++;
+        this.createExplosion(enemy.x, enemy.y);
+        enemy.destroy();
+      }
+    });
+
+    // Track kills from bomb
+    this.sessionKills += killCount;
+
+    // Destroy all enemy bullets
+    this.enemyBullets.getChildren().forEach(bullet => {
+      if (bullet.active) bullet.destroy();
+    });
+
+    // Destroy all meteors
+    this.meteors.getChildren().forEach(meteor => {
+      if (meteor.active) {
+        this.createExplosion(meteor.x, meteor.y);
+        meteor.destroy();
+      }
+    });
+
+    // Add score
+    this.score += totalPoints;
+    this.updateUI();
+
+    this.showPowerupText(`BOMB! +${totalPoints}`, '#ff6600');
   }
 
   cleanupOffscreen(height, width) {
@@ -1528,7 +1663,8 @@ export default class GameScene extends Phaser.Scene {
       weapon: this.weapon,
       weaponLevel: this.weaponLevel,
       speedLevel: this.speedLevel,
-      shieldLevel: this.shieldLevel
+      shieldLevel: this.shieldLevel,
+      bombs: this.bombs
     };
 
     this.time.delayedCall(1000, () => {
@@ -1557,11 +1693,24 @@ export default class GameScene extends Phaser.Scene {
       localStorage.setItem('spaceShooterHighScore', this.score);
     }
 
+    // Update achievement stats
+    const newAchievements = achievementManager.updateStats({
+      totalKills: this.sessionKills,
+      highestWave: this.wave,
+      bossesDefeated: this.sessionBossKills,
+      astronautsRescued: this.astronautsRescued,
+      totalCoins: this.sessionCoins,
+      highScore: this.score,
+      bombsUsed: this.sessionBombsUsed,
+      gamesPlayed: 1
+    });
+
     this.time.delayedCall(1500, () => {
       this.scene.start('GameOverScene', {
         score: this.score,
         wave: this.wave,
-        isNewHighScore: this.score > highScore
+        isNewHighScore: this.score > highScore,
+        newAchievements: newAchievements
       });
     });
   }

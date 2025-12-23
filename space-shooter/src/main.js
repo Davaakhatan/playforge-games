@@ -5,6 +5,7 @@ import GameScene from './scenes/GameScene.js';
 import ShopScene from './scenes/ShopScene.js';
 import GameOverScene from './scenes/GameOverScene.js';
 import LeaderboardScene from './scenes/LeaderboardScene.js';
+import AchievementsScene from './scenes/AchievementsScene.js';
 
 const config = {
   type: Phaser.AUTO,
@@ -25,7 +26,7 @@ const config = {
     width: 1280,
     height: 720
   },
-  scene: [BootScene, MenuScene, GameScene, ShopScene, GameOverScene, LeaderboardScene]
+  scene: [BootScene, MenuScene, GameScene, ShopScene, GameOverScene, LeaderboardScene, AchievementsScene]
 };
 
 new Phaser.Game(config);

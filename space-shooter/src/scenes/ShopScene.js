@@ -15,7 +15,8 @@ export default class ShopScene extends Phaser.Scene {
       weaponLevel: 1,
       speedLevel: 1,
       shieldLevel: 0,
-      coins: 0
+      coins: 0,
+      bombs: 0
     };
   }
 
@@ -184,6 +185,15 @@ export default class ShopScene extends Phaser.Scene {
         maxLevel: 5,
         description: 'Gain an extra life',
         condition: () => this.playerData.lives < 5
+      },
+      {
+        name: 'Buy Bomb',
+        key: 'bombs',
+        cost: 350,
+        increment: 1,
+        maxLevel: 9,
+        description: 'Screen-clearing bomb (Press B to use)',
+        condition: () => this.playerData.bombs < 9
       }
     ];
 

@@ -1,0 +1,17 @@
+{
+  "name": "space-platformer",
+  "version": "1.0.0",
+  "description": "Space Station Escape - A Playforge Platformer Game",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "phaser": "^3.70.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.2"
+  }
+}

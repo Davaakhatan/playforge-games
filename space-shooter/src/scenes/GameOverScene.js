@@ -12,6 +12,7 @@ export default class GameOverScene extends Phaser.Scene {
     this.finalWave = data.wave || 1;
     this.isNewHighScore = data.isNewHighScore || false;
     this.globalRank = null; // Will be set after score submission
+    this.newAchievements = data.newAchievements || [];
   }
 
   create() {
@@ -98,6 +99,11 @@ export default class GameOverScene extends Phaser.Scene {
           onComplete: () => particle.destroy()
         });
       }
+    }
+
+    // Show new achievements
+    if (this.newAchievements.length > 0) {
+      this.showAchievementUnlocks(width);
     }
 
     // Play again button
@@ -216,6 +222,56 @@ export default class GameOverScene extends Phaser.Scene {
     this.input.keyboard.once('keydown-ESC', () => {
       soundManager.playMenuSelect();
       this.scene.start('MenuScene');
+    });
+  }
+
+  showAchievementUnlocks(width) {
+    const startY = 360;
+    const spacing = 35;
+
+    const achievementTitle = this.add.text(width / 2, startY - 30, 'ACHIEVEMENTS UNLOCKED!', {
+      fontSize: '20px',
+      fontFamily: 'Arial Black',
+      color: '#ffd700'
+    });
+    achievementTitle.setOrigin(0.5);
+
+    this.tweens.add({
+      targets: achievementTitle,
+      scale: 1.1,
+      duration: 500,
+      yoyo: true,
+      repeat: -1
+    });
+
+    this.newAchievements.forEach((achievement, index) => {
+      const y = startY + index * spacing;
+
+      // Icon
+      const icon = this.add.image(width / 2 - 120, y, achievement.icon);
+      icon.setScale(0.4);
+
+      // Name
+      const name = this.add.text(width / 2 - 90, y, achievement.name, {
+        fontSize: '16px',
+        fontFamily: 'Arial',
+        color: '#ffffff'
+      });
+      name.setOrigin(0, 0.5);
+
+      // Animate in
+      icon.setAlpha(0);
+      name.setAlpha(0);
+      icon.setX(width / 2 - 150);
+
+      this.tweens.add({
+        targets: [icon, name],
+        alpha: 1,
+        x: '+=30',
+        duration: 500,
+        delay: index * 200,
+        ease: 'Power2'
+      });
     });
   }
 

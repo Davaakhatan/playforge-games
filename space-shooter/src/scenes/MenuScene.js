@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { soundManager } from '../utils/SoundManager.js';
 import playforge from '../utils/PlayforgeSDK.js';
+import achievementManager from '../utils/AchievementManager.js';
 
 export default class MenuScene extends Phaser.Scene {
   constructor() {
@@ -97,10 +98,37 @@ export default class MenuScene extends Phaser.Scene {
       this.scene.start('LeaderboardScene', { returnScene: 'MenuScene' });
     });
 
+    // Achievements button
+    const unlocked = achievementManager.getUnlockedCount();
+    const total = achievementManager.getTotalCount();
+    const achievementsButton = this.add.text(width / 2, 430, `[ ACHIEVEMENTS ${unlocked}/${total} ]`, {
+      fontSize: '24px',
+      fontFamily: 'Arial',
+      color: '#ff00ff'
+    });
+    achievementsButton.setOrigin(0.5);
+    achievementsButton.setInteractive({ useHandCursor: true });
+
+    achievementsButton.on('pointerover', () => {
+      achievementsButton.setColor('#ffff00');
+      achievementsButton.setScale(1.1);
+      soundManager.playMenuSelect();
+    });
+
+    achievementsButton.on('pointerout', () => {
+      achievementsButton.setColor('#ff00ff');
+      achievementsButton.setScale(1);
+    });
+
+    achievementsButton.on('pointerdown', () => {
+      soundManager.playMenuSelect();
+      this.scene.start('AchievementsScene');
+    });
+
     // Controls info
-    const controls = this.add.text(width / 2, 480,
-      'CONTROLS:\nArrow Keys / WASD - Move\nSpace - Shoot\n\nFEATURES:\nBoss Battles every 5 waves\nUpgrade Shop between waves\nMultiple weapon types', {
-      fontSize: '16px',
+    const controls = this.add.text(width / 2, 530,
+      'WASD/Arrows - Move  |  Space - Shoot  |  B - Bomb  |  ESC - Pause', {
+      fontSize: '14px',
       fontFamily: 'Arial',
       color: '#666666',
       align: 'center'
@@ -110,7 +138,7 @@ export default class MenuScene extends Phaser.Scene {
     // Touch controls info (for mobile)
     if (this.sys.game.device.input.touch) {
       const touchInfo = this.add.text(width / 2, 560, 'Touch: Left side to move, Right button to fire', {
-        fontSize: '16px',
+        fontSize: '14px',
         fontFamily: 'Arial',
         color: '#00ffff'
       });
@@ -119,7 +147,7 @@ export default class MenuScene extends Phaser.Scene {
 
     // High score display
     const highScore = localStorage.getItem('spaceShooterHighScore') || 0;
-    const highScoreText = this.add.text(width / 2, 620, `High Score: ${highScore}`, {
+    const highScoreText = this.add.text(width / 2, 590, `High Score: ${highScore}`, {
       fontSize: '20px',
       fontFamily: 'Arial',
       color: '#ffaa00'
