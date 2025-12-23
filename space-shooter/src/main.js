@@ -7,8 +7,8 @@ import GameOverScene from './scenes/GameOverScene.js';
 const config = {
   type: Phaser.AUTO,
   parent: 'game-container',
-  width: 800,
-  height: 600,
+  width: 1280,
+  height: 720,
   backgroundColor: '#0a0a0a',
   physics: {
     default: 'arcade',
@@ -19,7 +19,9 @@ const config = {
   },
   scale: {
     mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH
+    autoCenter: Phaser.Scale.CENTER_BOTH,
+    width: 1280,
+    height: 720
   },
   scene: [BootScene, MenuScene, GameScene, GameOverScene]
 };
