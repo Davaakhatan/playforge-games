@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { soundManager } from '../utils/SoundManager.js';
 
 export default class MenuScene extends Phaser.Scene {
   constructor() {
@@ -7,6 +8,9 @@ export default class MenuScene extends Phaser.Scene {
 
   create() {
     const { width, height } = this.cameras.main;
+
+    // Initialize sound manager
+    soundManager.init();
 
     // Animated starfield background
     this.stars = [];
@@ -22,7 +26,7 @@ export default class MenuScene extends Phaser.Scene {
     }
 
     // Title
-    const title = this.add.text(width / 2, 150, 'SPACE SHOOTER', {
+    const title = this.add.text(width / 2, 120, 'SPACE SHOOTER', {
       fontSize: '64px',
       fontFamily: 'Arial Black',
       color: '#00aaff',
@@ -32,7 +36,7 @@ export default class MenuScene extends Phaser.Scene {
     title.setOrigin(0.5);
 
     // Subtitle
-    const subtitle = this.add.text(width / 2, 220, 'A Playforge Game', {
+    const subtitle = this.add.text(width / 2, 190, 'A Playforge Game', {
       fontSize: '24px',
       fontFamily: 'Arial',
       color: '#888888'
@@ -40,7 +44,7 @@ export default class MenuScene extends Phaser.Scene {
     subtitle.setOrigin(0.5);
 
     // Play button
-    const playButton = this.add.text(width / 2, 350, '[ START GAME ]', {
+    const playButton = this.add.text(width / 2, 320, '[ START GAME ]', {
       fontSize: '32px',
       fontFamily: 'Arial',
       color: '#00ff00'
@@ -51,6 +55,7 @@ export default class MenuScene extends Phaser.Scene {
     playButton.on('pointerover', () => {
       playButton.setColor('#ffff00');
       playButton.setScale(1.1);
+      soundManager.playMenuSelect();
     });
 
     playButton.on('pointerout', () => {
@@ -59,34 +64,79 @@ export default class MenuScene extends Phaser.Scene {
     });
 
     playButton.on('pointerdown', () => {
+      soundManager.playMenuSelect();
       this.scene.start('GameScene');
     });
 
     // Controls info
-    const controls = this.add.text(width / 2, 480,
-      'CONTROLS:\nArrow Keys / WASD - Move\nSpace - Shoot\nCollect power-ups to survive!', {
-      fontSize: '18px',
+    const controls = this.add.text(width / 2, 440,
+      'CONTROLS:\nArrow Keys / WASD - Move\nSpace - Shoot\n\nFEATURES:\nBoss Battles every 5 waves\nUpgrade Shop between waves\nMultiple weapon types', {
+      fontSize: '16px',
       fontFamily: 'Arial',
       color: '#666666',
       align: 'center'
     });
     controls.setOrigin(0.5);
 
+    // Touch controls info (for mobile)
+    if (this.sys.game.device.input.touch) {
+      const touchInfo = this.add.text(width / 2, 560, 'Touch: Left side to move, Right button to fire', {
+        fontSize: '16px',
+        fontFamily: 'Arial',
+        color: '#00ffff'
+      });
+      touchInfo.setOrigin(0.5);
+    }
+
     // High score display
     const highScore = localStorage.getItem('spaceShooterHighScore') || 0;
-    const highScoreText = this.add.text(width / 2, 560, `High Score: ${highScore}`, {
+    const highScoreText = this.add.text(width / 2, 620, `High Score: ${highScore}`, {
       fontSize: '20px',
       fontFamily: 'Arial',
       color: '#ffaa00'
     });
     highScoreText.setOrigin(0.5);
 
+    // Version info
+    const versionText = this.add.text(width - 16, height - 16, 'v2.0 - Enhanced Edition', {
+      fontSize: '12px',
+      fontFamily: 'Arial',
+      color: '#444444'
+    });
+    versionText.setOrigin(1, 1);
+
+    // Decorative ships
+    const ship1 = this.add.image(200, 300, 'ship1');
+    ship1.setScale(0.8);
+    ship1.setAngle(180);
+    this.tweens.add({
+      targets: ship1,
+      y: 340,
+      duration: 2000,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut'
+    });
+
+    const ship2 = this.add.image(width - 200, 300, 'ship4');
+    ship2.setScale(0.8);
+    this.tweens.add({
+      targets: ship2,
+      y: 260,
+      duration: 2500,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut'
+    });
+
     // Keyboard shortcut to start
     this.input.keyboard.once('keydown-SPACE', () => {
+      soundManager.playMenuSelect();
       this.scene.start('GameScene');
     });
 
     this.input.keyboard.once('keydown-ENTER', () => {
+      soundManager.playMenuSelect();
       this.scene.start('GameScene');
     });
   }

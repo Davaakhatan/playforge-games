@@ -1,25 +1,87 @@
 import Phaser from 'phaser';
+import { soundManager } from '../utils/SoundManager.js';
 
 export default class GameScene extends Phaser.Scene {
   constructor() {
     super({ key: 'GameScene' });
   }
 
-  init() {
-    this.score = 0;
-    this.lives = 3;
-    this.wave = 1;
+  init(data) {
+    // Get player data from shop or start fresh
+    const playerData = data?.playerData || {};
+
+    this.score = playerData.score || 0;
+    this.lives = playerData.lives || 3;
+    this.wave = playerData.wave || 1;
+    this.coins = playerData.coins || 0;
+    this.weapon = playerData.weapon || 'laser';
+    this.weaponLevel = playerData.weaponLevel || 1;
+    this.speedLevel = playerData.speedLevel || 1;
+    this.shieldLevel = playerData.shieldLevel || 0;
+
     this.isShieldActive = false;
     this.isRapidFire = false;
     this.lastFired = 0;
     this.fireRate = 200;
     this.gameOver = false;
+    this.isBossWave = this.wave % 5 === 0;
+    this.bossDefeated = false;
+    this.boss = null;
+
+    // Touch controls state
+    this.touchMoving = false;
+    this.touchShooting = false;
+    this.joystickBase = null;
+    this.joystickThumb = null;
+    this.joystickPointer = null;
   }
 
   create() {
     const { width, height } = this.cameras.main;
 
+    // Initialize sound
+    soundManager.init();
+    soundManager.startMusic();
+
     // Parallax starfield background
+    this.createStarfield(width, height);
+
+    // Player ship
+    this.createPlayer(width, height);
+
+    // Groups
+    this.bullets = this.physics.add.group({ maxSize: 100, runChildUpdate: true });
+    this.enemyBullets = this.physics.add.group({ maxSize: 150, runChildUpdate: true });
+    this.enemies = this.physics.add.group();
+    this.meteors = this.physics.add.group();
+    this.powerups = this.physics.add.group();
+    this.explosions = this.add.group();
+    this.beams = this.add.group(); // For laser beam weapon
+
+    // UI
+    this.createUI(width);
+
+    // Controls
+    this.createControls();
+
+    // Touch controls for mobile
+    this.createTouchControls(width, height);
+
+    // Collisions
+    this.setupCollisions();
+
+    // Start wave
+    if (this.isBossWave) {
+      this.spawnBoss();
+    } else {
+      this.spawnWave();
+    }
+
+    // Timers
+    this.setupTimers();
+  }
+
+  createStarfield(width, height) {
     this.starsBack = this.add.group();
     this.starsMid = this.add.group();
     this.starsFront = this.add.group();
@@ -56,51 +118,70 @@ export default class GameScene extends Phaser.Scene {
       star.setData('speed', 2);
       this.starsFront.add(star);
     }
+  }
 
-    // Player ship (ship1 - blue fighter)
+  createPlayer(width, height) {
     this.player = this.physics.add.sprite(width / 2, height - 80, 'ship1');
     this.player.setCollideWorldBounds(true);
     this.player.setScale(0.6);
     this.player.setAngle(180);
 
-    // Engine flame effect
     this.engineFlame = this.add.image(this.player.x, this.player.y + 35, 'effect6');
     this.engineFlame.setScale(0.4);
     this.engineFlame.setAngle(180);
 
-    // Shield visual (hidden by default)
     this.shieldSprite = this.add.image(this.player.x, this.player.y, 'shield');
     this.shieldSprite.setVisible(false);
+  }
 
-    // Groups
-    this.bullets = this.physics.add.group({ maxSize: 60, runChildUpdate: true });
-    this.enemyBullets = this.physics.add.group({ maxSize: 100, runChildUpdate: true });
-    this.enemies = this.physics.add.group();
-    this.meteors = this.physics.add.group();
-    this.powerups = this.physics.add.group();
-    this.explosions = this.add.group();
-
-    // UI
-    this.scoreText = this.add.text(16, 16, 'Score: 0', {
+  createUI(width) {
+    this.scoreText = this.add.text(16, 16, `Score: ${this.score}`, {
       fontSize: '24px',
       fontFamily: 'Arial',
       color: '#ffffff'
     });
 
-    this.livesText = this.add.text(16, 50, 'Lives: 3', {
+    this.livesText = this.add.text(16, 50, `Lives: ${this.lives}`, {
       fontSize: '24px',
       fontFamily: 'Arial',
       color: '#ff6666'
     });
 
-    this.waveText = this.add.text(width - 16, 16, 'Wave: 1', {
+    this.coinsText = this.add.text(16, 84, `Coins: ${this.coins}`, {
+      fontSize: '20px',
+      fontFamily: 'Arial',
+      color: '#ffd700'
+    });
+
+    this.waveText = this.add.text(width - 16, 16, `Wave: ${this.wave}`, {
       fontSize: '24px',
       fontFamily: 'Arial',
-      color: '#ffff00'
+      color: this.isBossWave ? '#ff0000' : '#ffff00'
     });
     this.waveText.setOrigin(1, 0);
 
-    // Controls
+    this.weaponText = this.add.text(width - 16, 50, `Weapon: ${this.weapon.toUpperCase()}`, {
+      fontSize: '18px',
+      fontFamily: 'Arial',
+      color: '#00ffff'
+    });
+    this.weaponText.setOrigin(1, 0);
+
+    // Mute button
+    this.muteBtn = this.add.text(width - 16, 80, '[Sound: ON]', {
+      fontSize: '14px',
+      fontFamily: 'Arial',
+      color: '#888888'
+    });
+    this.muteBtn.setOrigin(1, 0);
+    this.muteBtn.setInteractive({ useHandCursor: true });
+    this.muteBtn.on('pointerdown', () => {
+      const muted = soundManager.toggleMute();
+      this.muteBtn.setText(muted ? '[Sound: OFF]' : '[Sound: ON]');
+    });
+  }
+
+  createControls() {
     this.cursors = this.input.keyboard.createCursorKeys();
     this.wasd = this.input.keyboard.addKeys({
       up: Phaser.Input.Keyboard.KeyCodes.W,
@@ -109,35 +190,127 @@ export default class GameScene extends Phaser.Scene {
       right: Phaser.Input.Keyboard.KeyCodes.D
     });
     this.spaceKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+  }
 
-    // Collisions
+  createTouchControls(width, height) {
+    // Check if touch device
+    if (!this.sys.game.device.input.touch) return;
+
+    // Virtual joystick on left side
+    const joystickX = 120;
+    const joystickY = height - 120;
+
+    this.joystickBase = this.add.circle(joystickX, joystickY, 60, 0x333333, 0.5);
+    this.joystickBase.setStrokeStyle(2, 0x666666);
+    this.joystickBase.setScrollFactor(0);
+    this.joystickBase.setDepth(100);
+
+    this.joystickThumb = this.add.circle(joystickX, joystickY, 30, 0x666666, 0.8);
+    this.joystickThumb.setScrollFactor(0);
+    this.joystickThumb.setDepth(101);
+
+    this.joystickVector = { x: 0, y: 0 };
+
+    // Fire button on right side
+    this.fireButton = this.add.circle(width - 100, height - 120, 50, 0xff3333, 0.6);
+    this.fireButton.setStrokeStyle(3, 0xff6666);
+    this.fireButton.setScrollFactor(0);
+    this.fireButton.setDepth(100);
+    this.fireButton.setInteractive();
+
+    const fireLabel = this.add.text(width - 100, height - 120, 'FIRE', {
+      fontSize: '18px',
+      fontFamily: 'Arial',
+      color: '#ffffff'
+    });
+    fireLabel.setOrigin(0.5);
+    fireLabel.setScrollFactor(0);
+    fireLabel.setDepth(102);
+
+    // Joystick touch handling
+    this.input.on('pointerdown', (pointer) => {
+      if (pointer.x < width / 2) {
+        this.joystickPointer = pointer;
+        this.touchMoving = true;
+      }
+    });
+
+    this.input.on('pointermove', (pointer) => {
+      if (this.touchMoving && this.joystickPointer && pointer.id === this.joystickPointer.id) {
+        const dx = pointer.x - this.joystickBase.x;
+        const dy = pointer.y - this.joystickBase.y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        const maxDistance = 50;
+
+        if (distance < maxDistance) {
+          this.joystickThumb.setPosition(pointer.x, pointer.y);
+          this.joystickVector.x = dx / maxDistance;
+          this.joystickVector.y = dy / maxDistance;
+        } else {
+          const angle = Math.atan2(dy, dx);
+          this.joystickThumb.setPosition(
+            this.joystickBase.x + Math.cos(angle) * maxDistance,
+            this.joystickBase.y + Math.sin(angle) * maxDistance
+          );
+          this.joystickVector.x = Math.cos(angle);
+          this.joystickVector.y = Math.sin(angle);
+        }
+      }
+    });
+
+    this.input.on('pointerup', (pointer) => {
+      if (this.joystickPointer && pointer.id === this.joystickPointer.id) {
+        this.touchMoving = false;
+        this.joystickPointer = null;
+        this.joystickThumb.setPosition(this.joystickBase.x, this.joystickBase.y);
+        this.joystickVector.x = 0;
+        this.joystickVector.y = 0;
+      }
+    });
+
+    // Fire button handling
+    this.fireButton.on('pointerdown', () => {
+      this.touchShooting = true;
+      this.fireButton.setFillStyle(0xff6666);
+    });
+
+    this.fireButton.on('pointerup', () => {
+      this.touchShooting = false;
+      this.fireButton.setFillStyle(0xff3333, 0.6);
+    });
+
+    this.fireButton.on('pointerout', () => {
+      this.touchShooting = false;
+      this.fireButton.setFillStyle(0xff3333, 0.6);
+    });
+  }
+
+  setupCollisions() {
     this.physics.add.overlap(this.bullets, this.enemies, this.hitEnemy, null, this);
     this.physics.add.overlap(this.bullets, this.meteors, this.hitMeteor, null, this);
     this.physics.add.overlap(this.player, this.enemies, this.hitPlayer, null, this);
     this.physics.add.overlap(this.player, this.meteors, this.hitPlayer, null, this);
     this.physics.add.overlap(this.player, this.enemyBullets, this.hitPlayer, null, this);
     this.physics.add.overlap(this.player, this.powerups, this.collectPowerup, null, this);
+  }
 
-    // Start spawning
-    this.spawnWave();
+  setupTimers() {
+    if (!this.isBossWave) {
+      this.time.addEvent({
+        delay: 1500,
+        callback: this.enemyShoot,
+        callbackScope: this,
+        loop: true
+      });
 
-    // Enemy shooting timer
-    this.time.addEvent({
-      delay: 1500,
-      callback: this.enemyShoot,
-      callbackScope: this,
-      loop: true
-    });
+      this.time.addEvent({
+        delay: 3000,
+        callback: this.spawnMeteor,
+        callbackScope: this,
+        loop: true
+      });
+    }
 
-    // Meteor spawn timer
-    this.time.addEvent({
-      delay: 3000,
-      callback: this.spawnMeteor,
-      callbackScope: this,
-      loop: true
-    });
-
-    // Powerup spawn timer
     this.time.addEvent({
       delay: 8000,
       callback: this.spawnPowerup,
@@ -151,7 +324,49 @@ export default class GameScene extends Phaser.Scene {
 
     const { height, width } = this.cameras.main;
 
-    // Update parallax starfield
+    // Update starfield
+    this.updateStarfield(height, width);
+
+    // Player movement
+    this.updatePlayerMovement();
+
+    // Update effects
+    this.engineFlame.setPosition(this.player.x, this.player.y + 35);
+    this.engineFlame.setVisible(true);
+
+    if (this.isShieldActive) {
+      this.shieldSprite.setPosition(this.player.x, this.player.y);
+    }
+
+    // Shooting
+    const currentFireRate = this.isRapidFire ? this.fireRate / 3 : this.fireRate;
+    const isShooting = this.spaceKey.isDown || this.touchShooting;
+
+    if (isShooting && time > this.lastFired) {
+      this.shoot();
+      this.lastFired = time + currentFireRate;
+    }
+
+    // Update beam weapon if active
+    if (this.weapon === 'beam' && isShooting) {
+      this.updateBeam();
+    } else {
+      this.clearBeam();
+    }
+
+    // Clean up off-screen objects
+    this.cleanupOffscreen(height, width);
+
+    // Check wave completion
+    this.checkWaveCompletion();
+
+    // Update boss
+    if (this.boss && this.boss.active) {
+      this.updateBoss();
+    }
+  }
+
+  updateStarfield(height, width) {
     [this.starsBack, this.starsMid, this.starsFront].forEach(layer => {
       layer.getChildren().forEach(star => {
         star.y += star.getData('speed');
@@ -161,11 +376,14 @@ export default class GameScene extends Phaser.Scene {
         }
       });
     });
+  }
 
-    // Player movement
-    const speed = 350;
+  updatePlayerMovement() {
+    const baseSpeed = 350;
+    const speed = baseSpeed + (this.speedLevel - 1) * 40;
     this.player.setVelocity(0);
 
+    // Keyboard controls
     if (this.cursors.left.isDown || this.wasd.left.isDown) {
       this.player.setVelocityX(-speed);
     } else if (this.cursors.right.isDown || this.wasd.right.isDown) {
@@ -178,51 +396,35 @@ export default class GameScene extends Phaser.Scene {
       this.player.setVelocityY(speed);
     }
 
-    // Update engine flame position
-    this.engineFlame.setPosition(this.player.x, this.player.y + 35);
-    this.engineFlame.setVisible(true);
-
-    // Update shield position
-    if (this.isShieldActive) {
-      this.shieldSprite.setPosition(this.player.x, this.player.y);
-    }
-
-    // Shooting
-    const currentFireRate = this.isRapidFire ? this.fireRate / 3 : this.fireRate;
-    if (this.spaceKey.isDown && time > this.lastFired) {
-      this.shoot();
-      this.lastFired = time + currentFireRate;
-    }
-
-    // Clean up off-screen objects
-    this.bullets.getChildren().forEach(bullet => {
-      if (bullet.y < -20) bullet.destroy();
-    });
-
-    this.enemyBullets.getChildren().forEach(bullet => {
-      if (bullet.y > height + 20 || bullet.x < -20 || bullet.x > width + 20) bullet.destroy();
-    });
-
-    this.enemies.getChildren().forEach(enemy => {
-      if (enemy.y > height + 100) enemy.destroy();
-    });
-
-    this.meteors.getChildren().forEach(meteor => {
-      if (meteor.y > height + 100) meteor.destroy();
-    });
-
-    // Check if wave is complete
-    if (this.enemies.countActive() === 0) {
-      this.wave++;
-      this.waveText.setText(`Wave: ${this.wave}`);
-      this.spawnWave();
+    // Touch controls (joystick)
+    if (this.touchMoving && this.joystickVector) {
+      this.player.setVelocityX(this.joystickVector.x * speed);
+      this.player.setVelocityY(this.joystickVector.y * speed);
     }
   }
 
   shoot() {
-    // Different missile types for variety
+    switch (this.weapon) {
+      case 'spread':
+        this.shootSpread();
+        break;
+      case 'beam':
+        // Beam is handled in update
+        soundManager.playBeam();
+        break;
+      case 'missile':
+        this.shootMissile();
+        break;
+      default:
+        this.shootLaser();
+    }
+  }
+
+  shootLaser() {
+    soundManager.playLaser();
     const missileTypes = ['missile1', 'missile2', 'missile3'];
     const missileType = Phaser.Utils.Array.GetRandom(missileTypes);
+    const damage = this.weaponLevel;
 
     const bullet = this.bullets.get(this.player.x, this.player.y - 40, missileType);
     if (bullet) {
@@ -231,9 +433,9 @@ export default class GameScene extends Phaser.Scene {
       bullet.setScale(0.6);
       bullet.setAngle(180);
       bullet.setVelocityY(-600);
+      bullet.setData('damage', damage);
     }
 
-    // Triple shot if rapid fire
     if (this.isRapidFire) {
       const bullet2 = this.bullets.get(this.player.x - 20, this.player.y - 30, missileType);
       const bullet3 = this.bullets.get(this.player.x + 20, this.player.y - 30, missileType);
@@ -244,16 +446,153 @@ export default class GameScene extends Phaser.Scene {
           b.setScale(0.5);
           b.setAngle(180);
           b.setVelocityY(-550);
+          b.setData('damage', damage);
         }
       });
     }
+  }
+
+  shootSpread() {
+    soundManager.playSpreadShot();
+    const angles = [-20, 0, 20];
+    if (this.weaponLevel >= 3) {
+      angles.push(-35, 35);
+    }
+    if (this.weaponLevel >= 5) {
+      angles.push(-50, 50);
+    }
+
+    angles.forEach(angle => {
+      const bullet = this.bullets.get(this.player.x, this.player.y - 30, 'missile2');
+      if (bullet) {
+        bullet.setActive(true);
+        bullet.setVisible(true);
+        bullet.setScale(0.5);
+
+        const rad = Phaser.Math.DegToRad(angle - 90);
+        const speed = 550;
+        bullet.setVelocity(Math.cos(rad) * speed, Math.sin(rad) * speed);
+        bullet.setAngle(angle + 180);
+        bullet.setData('damage', Math.ceil(this.weaponLevel / 2));
+      }
+    });
+  }
+
+  shootMissile() {
+    soundManager.playMissile();
+    const missileCount = Math.min(this.weaponLevel, 3);
+
+    for (let i = 0; i < missileCount; i++) {
+      this.time.delayedCall(i * 100, () => {
+        if (this.gameOver) return;
+
+        const offsetX = (i - (missileCount - 1) / 2) * 25;
+        const missile = this.bullets.get(this.player.x + offsetX, this.player.y - 30, 'missile5');
+
+        if (missile) {
+          missile.setActive(true);
+          missile.setVisible(true);
+          missile.setScale(0.6);
+          missile.setAngle(180);
+          missile.setVelocityY(-400);
+          missile.setData('damage', this.weaponLevel + 1);
+          missile.setData('homing', true);
+
+          // Add homing behavior
+          this.time.addEvent({
+            delay: 50,
+            callback: () => this.updateHomingMissile(missile),
+            repeat: 40
+          });
+        }
+      });
+    }
+  }
+
+  updateHomingMissile(missile) {
+    if (!missile.active) return;
+
+    const enemies = this.enemies.getChildren().filter(e => e.active);
+    if (enemies.length === 0) return;
+
+    // Find closest enemy
+    let closestEnemy = null;
+    let closestDist = Infinity;
+
+    enemies.forEach(enemy => {
+      const dist = Phaser.Math.Distance.Between(missile.x, missile.y, enemy.x, enemy.y);
+      if (dist < closestDist) {
+        closestDist = dist;
+        closestEnemy = enemy;
+      }
+    });
+
+    if (closestEnemy && closestDist < 400) {
+      const angle = Phaser.Math.Angle.Between(missile.x, missile.y, closestEnemy.x, closestEnemy.y);
+      const currentAngle = Math.atan2(missile.body.velocity.y, missile.body.velocity.x);
+      const turnSpeed = 0.1;
+
+      let newAngle = currentAngle + (angle - currentAngle) * turnSpeed;
+      const speed = 450;
+
+      missile.setVelocity(Math.cos(newAngle) * speed, Math.sin(newAngle) * speed);
+      missile.setRotation(newAngle + Math.PI / 2);
+    }
+  }
+
+  updateBeam() {
+    this.clearBeam();
+
+    const beamWidth = 8 + this.weaponLevel * 2;
+    const beam = this.add.rectangle(
+      this.player.x,
+      this.player.y / 2 - 20,
+      beamWidth,
+      this.player.y - 40,
+      0x00ffff,
+      0.7
+    );
+    beam.setData('damage', this.weaponLevel * 0.5);
+    this.beams.add(beam);
+
+    // Check beam collision with enemies
+    this.enemies.getChildren().forEach(enemy => {
+      if (enemy.active && Math.abs(enemy.x - this.player.x) < beamWidth / 2 + 20) {
+        if (enemy.y < this.player.y - 40) {
+          const damage = beam.getData('damage');
+          const health = enemy.getData('health') - damage;
+          enemy.setData('health', health);
+
+          if (health <= 0) {
+            this.createExplosion(enemy.x, enemy.y, enemy.getData('isBoss'));
+            const points = enemy.getData('points');
+            this.score += points;
+            this.coins += Math.floor(points / 10);
+            this.updateUI();
+
+            if (enemy.getData('isBoss')) {
+              soundManager.playBossDeath();
+              this.bossDefeated = true;
+              this.boss = null;
+            } else {
+              soundManager.playExplosion();
+            }
+
+            enemy.destroy();
+          }
+        }
+      }
+    });
+  }
+
+  clearBeam() {
+    this.beams.clear(true, true);
   }
 
   spawnWave() {
     const enemyCount = 4 + this.wave * 2;
     const { width } = this.cameras.main;
 
-    // Wave announcement
     const waveAnnounce = this.add.text(width / 2, 300, `WAVE ${this.wave}`, {
       fontSize: '56px',
       fontFamily: 'Arial Black',
@@ -278,12 +617,170 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
+  spawnBoss() {
+    const { width } = this.cameras.main;
+
+    soundManager.playBossWarning();
+
+    // Boss warning
+    const warningText = this.add.text(width / 2, 300, 'WARNING: BOSS INCOMING!', {
+      fontSize: '48px',
+      fontFamily: 'Arial Black',
+      color: '#ff0000',
+      stroke: '#660000',
+      strokeThickness: 6
+    });
+    warningText.setOrigin(0.5);
+
+    this.tweens.add({
+      targets: warningText,
+      alpha: 0,
+      duration: 500,
+      yoyo: true,
+      repeat: 5,
+      onComplete: () => {
+        warningText.destroy();
+        this.createBoss(width);
+      }
+    });
+  }
+
+  createBoss(width) {
+    const bossHealth = 50 + this.wave * 10;
+
+    this.boss = this.enemies.create(width / 2, -100, 'ship7');
+    this.boss.setScale(1.5);
+    this.boss.setData('health', bossHealth);
+    this.boss.setData('maxHealth', bossHealth);
+    this.boss.setData('points', 2000 + this.wave * 500);
+    this.boss.setData('isBoss', true);
+    this.boss.setData('phase', 1);
+
+    // Boss health bar
+    this.bossHealthBarBg = this.add.rectangle(width / 2, 140, 400, 20, 0x333333);
+    this.bossHealthBar = this.add.rectangle(width / 2, 140, 396, 16, 0xff0000);
+    this.bossHealthBarBg.setDepth(50);
+    this.bossHealthBar.setDepth(51);
+
+    const bossLabel = this.add.text(width / 2, 115, 'BOSS', {
+      fontSize: '20px',
+      fontFamily: 'Arial Black',
+      color: '#ff0000'
+    });
+    bossLabel.setOrigin(0.5);
+    bossLabel.setDepth(50);
+
+    // Boss entrance
+    this.tweens.add({
+      targets: this.boss,
+      y: 150,
+      duration: 2000,
+      ease: 'Power2',
+      onComplete: () => {
+        this.startBossAttackPattern();
+      }
+    });
+  }
+
+  startBossAttackPattern() {
+    if (!this.boss || !this.boss.active) return;
+
+    // Boss movement pattern
+    this.tweens.add({
+      targets: this.boss,
+      x: this.boss.x + 200,
+      duration: 2000,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut'
+    });
+
+    // Boss shooting pattern
+    this.bossShootTimer = this.time.addEvent({
+      delay: 800,
+      callback: () => this.bossShoot(),
+      loop: true
+    });
+  }
+
+  bossShoot() {
+    if (!this.boss || !this.boss.active || this.gameOver) return;
+
+    const phase = this.boss.getData('phase');
+
+    // Pattern based on phase
+    if (phase === 1) {
+      // Spread shot
+      for (let i = -2; i <= 2; i++) {
+        const bullet = this.enemyBullets.get(this.boss.x + i * 30, this.boss.y + 40, 'missile7');
+        if (bullet) {
+          bullet.setActive(true);
+          bullet.setVisible(true);
+          bullet.setScale(0.6);
+          const angle = Phaser.Math.DegToRad(90 + i * 15);
+          bullet.setVelocity(Math.cos(angle) * 200, Math.sin(angle) * 200);
+          bullet.setRotation(angle + Math.PI / 2);
+        }
+      }
+    } else if (phase === 2) {
+      // Circular pattern
+      for (let i = 0; i < 8; i++) {
+        const bullet = this.enemyBullets.get(this.boss.x, this.boss.y + 30, 'missile10');
+        if (bullet) {
+          bullet.setActive(true);
+          bullet.setVisible(true);
+          bullet.setScale(0.5);
+          const angle = Phaser.Math.DegToRad(i * 45);
+          bullet.setVelocity(Math.cos(angle) * 180, Math.sin(angle) * 180);
+          bullet.setRotation(angle + Math.PI / 2);
+        }
+      }
+    } else {
+      // Aimed shots + spread
+      const angle = Phaser.Math.Angle.Between(this.boss.x, this.boss.y, this.player.x, this.player.y);
+      for (let i = -1; i <= 1; i++) {
+        const bullet = this.enemyBullets.get(this.boss.x, this.boss.y + 40, 'missile4');
+        if (bullet) {
+          bullet.setActive(true);
+          bullet.setVisible(true);
+          bullet.setScale(0.7);
+          const spreadAngle = angle + i * 0.2;
+          bullet.setVelocity(Math.cos(spreadAngle) * 250, Math.sin(spreadAngle) * 250);
+          bullet.setRotation(spreadAngle + Math.PI / 2);
+        }
+      }
+    }
+
+    soundManager.playHit();
+  }
+
+  updateBoss() {
+    if (!this.boss || !this.boss.active) return;
+
+    const health = this.boss.getData('health');
+    const maxHealth = this.boss.getData('maxHealth');
+    const healthPercent = health / maxHealth;
+
+    // Update health bar
+    if (this.bossHealthBar) {
+      this.bossHealthBar.width = 396 * healthPercent;
+    }
+
+    // Phase transitions
+    if (healthPercent < 0.3 && this.boss.getData('phase') !== 3) {
+      this.boss.setData('phase', 3);
+      this.boss.setTint(0xff0000);
+    } else if (healthPercent < 0.6 && this.boss.getData('phase') === 1) {
+      this.boss.setData('phase', 2);
+      this.boss.setTint(0xffaa00);
+    }
+  }
+
   spawnEnemy() {
     const { width } = this.cameras.main;
     const x = Phaser.Math.Between(60, width - 60);
     const y = -60;
 
-    // Different enemy types with different ships
     const enemyTypes = [
       { ship: 'ship4', health: 1, speed: 120, points: 100, scale: 0.5 },
       { ship: 'ship5', health: 1, speed: 180, points: 150, scale: 0.45 },
@@ -293,7 +790,6 @@ export default class GameScene extends Phaser.Scene {
       { ship: 'ship9', health: 3, speed: 90, points: 350, scale: 0.55 },
     ];
 
-    // Weight towards easier enemies early game
     let typeIndex;
     const rand = Math.random();
     if (this.wave <= 2) {
@@ -312,9 +808,9 @@ export default class GameScene extends Phaser.Scene {
     enemy.setData('maxHealth', enemyType.health + Math.floor(this.wave / 3));
     enemy.setData('speed', enemyType.speed + this.wave * 5);
     enemy.setData('points', enemyType.points);
+    enemy.setData('isBoss', false);
     enemy.setVelocityY(enemy.getData('speed'));
 
-    // Movement patterns for certain enemy types
     if (typeIndex === 1 || typeIndex === 4) {
       this.tweens.add({
         targets: enemy,
@@ -345,7 +841,7 @@ export default class GameScene extends Phaser.Scene {
   enemyShoot() {
     if (this.gameOver) return;
 
-    const activeEnemies = this.enemies.getChildren().filter(e => e.active && e.y > 50);
+    const activeEnemies = this.enemies.getChildren().filter(e => e.active && e.y > 50 && !e.getData('isBoss'));
     if (activeEnemies.length === 0) return;
 
     const shooterCount = Math.min(activeEnemies.length, Math.ceil(this.wave / 2));
@@ -371,15 +867,38 @@ export default class GameScene extends Phaser.Scene {
   }
 
   hitEnemy(bullet, enemy) {
+    const damage = bullet.getData('damage') || 1;
     bullet.destroy();
 
-    const health = enemy.getData('health') - 1;
+    const health = enemy.getData('health') - damage;
     enemy.setData('health', health);
 
+    soundManager.playHit();
+
     if (health <= 0) {
-      this.createExplosion(enemy.x, enemy.y);
-      this.score += enemy.getData('points');
-      this.scoreText.setText(`Score: ${this.score}`);
+      const isBoss = enemy.getData('isBoss');
+      this.createExplosion(enemy.x, enemy.y, isBoss);
+
+      const points = enemy.getData('points');
+      this.score += points;
+      this.coins += Math.floor(points / 10);
+      this.updateUI();
+
+      if (isBoss) {
+        soundManager.playBossDeath();
+        this.bossDefeated = true;
+        this.boss = null;
+        if (this.bossShootTimer) {
+          this.bossShootTimer.destroy();
+        }
+        if (this.bossHealthBar) {
+          this.bossHealthBar.destroy();
+          this.bossHealthBarBg.destroy();
+        }
+      } else {
+        soundManager.playExplosion();
+      }
+
       enemy.destroy();
     } else {
       const maxHealth = enemy.getData('maxHealth');
@@ -396,15 +915,18 @@ export default class GameScene extends Phaser.Scene {
   }
 
   hitMeteor(bullet, meteor) {
+    const damage = bullet.getData('damage') || 1;
     bullet.destroy();
 
-    const health = meteor.getData('health') - 1;
+    const health = meteor.getData('health') - damage;
     meteor.setData('health', health);
 
     if (health <= 0) {
       this.createExplosion(meteor.x, meteor.y, true);
       this.score += 50;
-      this.scoreText.setText(`Score: ${this.score}`);
+      this.coins += 5;
+      this.updateUI();
+      soundManager.playExplosion();
       meteor.destroy();
     } else {
       meteor.setTint(0xff6666);
@@ -414,25 +936,25 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
-  createExplosion(x, y, small = false) {
-    // Use effect sprites for explosion
-    const effectNums = small ? [1, 2, 3, 4, 5] : [10, 11, 12, 13, 14, 15, 16];
+  createExplosion(x, y, big = false) {
+    soundManager.playExplosion(big);
+
+    const effectNums = big ? [10, 11, 12, 13, 14, 15, 16] : [1, 2, 3, 4, 5];
     const effectNum = Phaser.Utils.Array.GetRandom(effectNums);
 
     const explosion = this.add.image(x, y, `effect${effectNum}`);
-    explosion.setScale(small ? 0.6 : 1.2);
+    explosion.setScale(big ? 1.5 : 1.2);
     this.explosions.add(explosion);
 
     this.tweens.add({
       targets: explosion,
       scale: explosion.scale * 2.5,
       alpha: 0,
-      duration: 400,
+      duration: big ? 600 : 400,
       onComplete: () => explosion.destroy()
     });
 
-    // Add debris particles using parts
-    const debrisCount = small ? 4 : 8;
+    const debrisCount = big ? 12 : 8;
     for (let i = 0; i < debrisCount; i++) {
       const partNum = Phaser.Math.Between(43, 56);
       const debris = this.add.image(x, y, `part${partNum}`);
@@ -440,11 +962,11 @@ export default class GameScene extends Phaser.Scene {
 
       this.tweens.add({
         targets: debris,
-        x: x + Phaser.Math.Between(-100, 100),
-        y: y + Phaser.Math.Between(-100, 100),
+        x: x + Phaser.Math.Between(-150, 150),
+        y: y + Phaser.Math.Between(-150, 150),
         alpha: 0,
         angle: Phaser.Math.Between(-360, 360),
-        duration: 700,
+        duration: big ? 1000 : 700,
         onComplete: () => debris.destroy()
       });
     }
@@ -458,9 +980,10 @@ export default class GameScene extends Phaser.Scene {
 
     projectile.destroy();
     this.createExplosion(this.player.x, this.player.y);
+    soundManager.playExplosion();
 
     this.lives--;
-    this.livesText.setText(`Lives: ${this.lives}`);
+    this.updateUI();
 
     if (this.lives <= 0) {
       this.endGame();
@@ -469,15 +992,17 @@ export default class GameScene extends Phaser.Scene {
       this.isShieldActive = true;
       this.shieldSprite.setVisible(true);
 
+      const shieldDuration = 2000 + this.shieldLevel * 1000;
+
       this.tweens.add({
         targets: this.player,
         alpha: 1,
         duration: 100,
         yoyo: true,
-        repeat: 10
+        repeat: Math.floor(shieldDuration / 200)
       });
 
-      this.time.delayedCall(2000, () => {
+      this.time.delayedCall(shieldDuration, () => {
         this.player.setAlpha(1);
         this.isShieldActive = false;
         this.shieldSprite.setVisible(false);
@@ -490,7 +1015,6 @@ export default class GameScene extends Phaser.Scene {
 
     const { width } = this.cameras.main;
 
-    // Use parts as powerups with different tints
     const powerupTypes = [
       { texture: 'part47', type: 'health', color: 0x00ff00 },
       { texture: 'part48', type: 'rapid', color: 0xffff00 },
@@ -521,11 +1045,11 @@ export default class GameScene extends Phaser.Scene {
   collectPowerup(_player, powerup) {
     const type = powerup.getData('type');
     powerup.destroy();
+    soundManager.playPowerup();
 
     switch (type) {
       case 'health':
         this.lives = Math.min(this.lives + 1, 5);
-        this.livesText.setText(`Lives: ${this.lives}`);
         this.showPowerupText('+1 LIFE', '#00ff00');
         break;
 
@@ -541,12 +1065,15 @@ export default class GameScene extends Phaser.Scene {
         this.isShieldActive = true;
         this.shieldSprite.setVisible(true);
         this.showPowerupText('SHIELD!', '#00ffff');
-        this.time.delayedCall(6000, () => {
+        const shieldDuration = 6000 + this.shieldLevel * 2000;
+        this.time.delayedCall(shieldDuration, () => {
           this.isShieldActive = false;
           this.shieldSprite.setVisible(false);
         });
         break;
     }
+
+    this.updateUI();
   }
 
   showPowerupText(text, color) {
@@ -569,13 +1096,77 @@ export default class GameScene extends Phaser.Scene {
     });
   }
 
+  updateUI() {
+    this.scoreText.setText(`Score: ${this.score}`);
+    this.livesText.setText(`Lives: ${this.lives}`);
+    this.coinsText.setText(`Coins: ${this.coins}`);
+  }
+
+  cleanupOffscreen(height, width) {
+    this.bullets.getChildren().forEach(bullet => {
+      if (bullet.y < -20 || bullet.y > height + 20) bullet.destroy();
+    });
+
+    this.enemyBullets.getChildren().forEach(bullet => {
+      if (bullet.y > height + 20 || bullet.x < -20 || bullet.x > width + 20) bullet.destroy();
+    });
+
+    this.enemies.getChildren().forEach(enemy => {
+      if (enemy.y > height + 100 && !enemy.getData('isBoss')) enemy.destroy();
+    });
+
+    this.meteors.getChildren().forEach(meteor => {
+      if (meteor.y > height + 100) meteor.destroy();
+    });
+  }
+
+  checkWaveCompletion() {
+    const activeEnemies = this.enemies.countActive();
+
+    if (this.isBossWave) {
+      if (this.bossDefeated && activeEnemies === 0) {
+        this.goToShop();
+      }
+    } else {
+      if (activeEnemies === 0) {
+        this.goToShop();
+      }
+    }
+  }
+
+  goToShop() {
+    soundManager.stopMusic();
+
+    this.wave++;
+
+    // Save player data and go to shop
+    const playerData = {
+      score: this.score,
+      lives: this.lives,
+      wave: this.wave,
+      coins: this.coins,
+      weapon: this.weapon,
+      weaponLevel: this.weaponLevel,
+      speedLevel: this.speedLevel,
+      shieldLevel: this.shieldLevel
+    };
+
+    this.time.delayedCall(1000, () => {
+      this.scene.start('ShopScene', { playerData });
+    });
+  }
+
   endGame() {
     this.gameOver = true;
     this.engineFlame.setVisible(false);
+    soundManager.stopMusic();
 
-    // Big explosion on player
-    this.createExplosion(this.player.x, this.player.y);
+    this.createExplosion(this.player.x, this.player.y, true);
     this.player.setVisible(false);
+
+    if (this.bossShootTimer) {
+      this.bossShootTimer.destroy();
+    }
 
     this.enemies.getChildren().forEach(enemy => {
       enemy.setVelocity(0);

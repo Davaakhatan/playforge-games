@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { soundManager } from '../utils/SoundManager.js';
 
 export default class GameOverScene extends Phaser.Scene {
   constructor() {
@@ -28,7 +29,7 @@ export default class GameOverScene extends Phaser.Scene {
     }
 
     // Game Over title
-    const title = this.add.text(width / 2, 120, 'GAME OVER', {
+    const title = this.add.text(width / 2, 100, 'GAME OVER', {
       fontSize: '64px',
       fontFamily: 'Arial Black',
       color: '#ff3333',
@@ -38,14 +39,14 @@ export default class GameOverScene extends Phaser.Scene {
     title.setOrigin(0.5);
 
     // Stats
-    const scoreText = this.add.text(width / 2, 220, `Final Score: ${this.finalScore}`, {
+    const scoreText = this.add.text(width / 2, 200, `Final Score: ${this.finalScore}`, {
       fontSize: '36px',
       fontFamily: 'Arial',
       color: '#ffffff'
     });
     scoreText.setOrigin(0.5);
 
-    const waveText = this.add.text(width / 2, 270, `Waves Survived: ${this.finalWave}`, {
+    const waveText = this.add.text(width / 2, 250, `Waves Survived: ${this.finalWave}`, {
       fontSize: '28px',
       fontFamily: 'Arial',
       color: '#aaaaaa'
@@ -54,7 +55,7 @@ export default class GameOverScene extends Phaser.Scene {
 
     // New high score celebration
     if (this.isNewHighScore) {
-      const highScoreText = this.add.text(width / 2, 330, 'NEW HIGH SCORE!', {
+      const highScoreText = this.add.text(width / 2, 320, 'NEW HIGH SCORE!', {
         fontSize: '32px',
         fontFamily: 'Arial Black',
         color: '#ffff00'
@@ -69,6 +70,29 @@ export default class GameOverScene extends Phaser.Scene {
         yoyo: true,
         repeat: -1
       });
+
+      // Celebratory particles
+      for (let i = 0; i < 20; i++) {
+        const partNum = Phaser.Math.Between(43, 56);
+        const particle = this.add.image(
+          width / 2 + Phaser.Math.Between(-200, 200),
+          320,
+          `part${partNum}`
+        );
+        particle.setScale(0.5);
+        particle.setTint(Phaser.Math.Between(0xffff00, 0xff00ff));
+
+        this.tweens.add({
+          targets: particle,
+          y: particle.y + Phaser.Math.Between(100, 300),
+          x: particle.x + Phaser.Math.Between(-100, 100),
+          alpha: 0,
+          angle: Phaser.Math.Between(-360, 360),
+          duration: 2000,
+          delay: i * 100,
+          onComplete: () => particle.destroy()
+        });
+      }
     }
 
     // Play again button
@@ -83,6 +107,7 @@ export default class GameOverScene extends Phaser.Scene {
     playAgainButton.on('pointerover', () => {
       playAgainButton.setColor('#ffff00');
       playAgainButton.setScale(1.1);
+      soundManager.playMenuSelect();
     });
 
     playAgainButton.on('pointerout', () => {
@@ -91,6 +116,7 @@ export default class GameOverScene extends Phaser.Scene {
     });
 
     playAgainButton.on('pointerdown', () => {
+      soundManager.playMenuSelect();
       this.scene.start('GameScene');
     });
 
@@ -114,19 +140,40 @@ export default class GameOverScene extends Phaser.Scene {
     });
 
     menuButton.on('pointerdown', () => {
+      soundManager.playMenuSelect();
       this.scene.start('MenuScene');
     });
 
+    // Tips
+    const tips = [
+      'TIP: Collect coins to buy upgrades in the shop!',
+      'TIP: Boss battles appear every 5 waves!',
+      'TIP: Homing missiles track enemies automatically!',
+      'TIP: The laser beam deals continuous damage!',
+      'TIP: Spread shot hits multiple enemies at once!'
+    ];
+    const randomTip = Phaser.Utils.Array.GetRandom(tips);
+
+    const tipText = this.add.text(width / 2, 560, randomTip, {
+      fontSize: '16px',
+      fontFamily: 'Arial',
+      color: '#00aaff'
+    });
+    tipText.setOrigin(0.5);
+
     // Keyboard shortcuts
     this.input.keyboard.once('keydown-SPACE', () => {
+      soundManager.playMenuSelect();
       this.scene.start('GameScene');
     });
 
     this.input.keyboard.once('keydown-ENTER', () => {
+      soundManager.playMenuSelect();
       this.scene.start('GameScene');
     });
 
     this.input.keyboard.once('keydown-ESC', () => {
+      soundManager.playMenuSelect();
       this.scene.start('MenuScene');
     });
   }
