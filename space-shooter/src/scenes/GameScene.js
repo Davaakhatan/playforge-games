@@ -28,6 +28,8 @@ export default class GameScene extends Phaser.Scene {
     this.gameOver = false;
     this.isBossWave = this.wave % 5 === 0;
     this.bossDefeated = false;
+    this.bossCollectionPhase = false;
+    this.waveCollectionPhase = false;
     this.boss = null;
 
     // Elite wave modifiers (every 3rd wave except boss waves)
@@ -900,8 +902,8 @@ export default class GameScene extends Phaser.Scene {
     // Mark wave as spawning to prevent early completion
     this.waveSpawning = true;
 
-    // Enemies: start with 4, add 1 per wave
-    let enemyCount = 4 + this.wave;
+    // Enemies: start with 6, add 2 per wave for longer waves
+    let enemyCount = 6 + this.wave * 2;
     const { width } = this.cameras.main;
 
     // Apply elite modifier effects
@@ -991,10 +993,10 @@ export default class GameScene extends Phaser.Scene {
       onComplete: () => waveAnnounce.destroy()
     });
 
-    // Spawn enemies with 600ms delay between each
+    // Spawn enemies with 800ms delay between each for more spread out waves
     for (let i = 0; i < enemyCount; i++) {
       const isLastEnemy = i === enemyCount - 1;
-      this.time.delayedCall(i * 600 + 500, () => {
+      this.time.delayedCall(i * 800 + 500, () => {
         if (this.gameOver) return;
         this.spawnEnemy();
 
@@ -1533,6 +1535,7 @@ export default class GameScene extends Phaser.Scene {
       if (isBoss) {
         soundManager.playBossDeath();
         this.bossDefeated = true;
+        this.bossCollectionPhase = true; // Give time to collect coins
         this.boss = null;
         if (this.bossShootTimer) {
           this.bossShootTimer.destroy();
@@ -1544,6 +1547,31 @@ export default class GameScene extends Phaser.Scene {
         if (this.bossLabel) {
           this.bossLabel.destroy();
         }
+
+        // Show "Collect your rewards!" message
+        const rewardsText = this.add.text(this.cameras.main.width / 2, 150, 'COLLECT YOUR REWARDS!', {
+          fontSize: '32px',
+          fontFamily: 'Arial Black',
+          color: '#ffff00',
+          stroke: '#664400',
+          strokeThickness: 4
+        });
+        rewardsText.setOrigin(0.5);
+        rewardsText.setDepth(100);
+
+        this.tweens.add({
+          targets: rewardsText,
+          scale: 1.1,
+          duration: 500,
+          yoyo: true,
+          repeat: -1
+        });
+
+        // End collection phase after 5 seconds
+        this.time.delayedCall(5000, () => {
+          this.bossCollectionPhase = false;
+          rewardsText.destroy();
+        });
       } else {
         soundManager.playExplosion();
       }
@@ -2011,20 +2039,52 @@ export default class GameScene extends Phaser.Scene {
   }
 
   checkWaveCompletion() {
-    // Don't check while enemies are still spawning
-    if (this.waveSpawning) return;
+    // Don't check while enemies are still spawning or in collection phase
+    if (this.waveSpawning || this.waveCollectionPhase) return;
 
     const activeEnemies = this.enemies.countActive();
 
     if (this.isBossWave) {
-      if (this.bossDefeated && activeEnemies === 0) {
+      // Wait for boss collection phase to end before going to shop
+      if (this.bossDefeated && activeEnemies === 0 && !this.bossCollectionPhase) {
         this.goToShop();
       }
     } else {
-      if (activeEnemies === 0) {
-        this.goToShop();
+      // Start collection phase when wave is cleared
+      if (activeEnemies === 0 && !this.waveCollectionPhase) {
+        this.startCollectionPhase();
       }
     }
+  }
+
+  startCollectionPhase() {
+    this.waveCollectionPhase = true;
+
+    // Show collection message
+    const collectText = this.add.text(this.cameras.main.width / 2, 150, 'COLLECT LOOT!', {
+      fontSize: '28px',
+      fontFamily: 'Arial Black',
+      color: '#00ff00',
+      stroke: '#004400',
+      strokeThickness: 4
+    });
+    collectText.setOrigin(0.5);
+    collectText.setDepth(100);
+
+    this.tweens.add({
+      targets: collectText,
+      scale: 1.1,
+      duration: 400,
+      yoyo: true,
+      repeat: -1
+    });
+
+    // End collection phase after 3 seconds
+    this.time.delayedCall(3000, () => {
+      this.waveCollectionPhase = false;
+      collectText.destroy();
+      this.goToShop();
+    });
   }
 
   goToShop() {

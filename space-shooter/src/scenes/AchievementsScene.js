@@ -104,12 +104,16 @@ export default class AchievementsScene extends Phaser.Scene {
     const startY = 180;
     const itemHeight = 70;
     const columns = 2;
-    const itemWidth = 550;
+    const boxWidth = 280;
+    const gap = 20;
 
     achievements.forEach((achievement, index) => {
       const col = index % columns;
       const row = Math.floor(index / columns);
-      const x = width / 2 + (col - 0.5) * (itemWidth / 2 + 20);
+      // Center the two columns
+      const totalWidth = columns * boxWidth + (columns - 1) * gap;
+      const startX = (width - totalWidth) / 2 + boxWidth / 2;
+      const x = startX + col * (boxWidth + gap);
       const y = startY + row * itemHeight;
 
       if (y > height - 120) return; // Don't overflow
@@ -117,60 +121,64 @@ export default class AchievementsScene extends Phaser.Scene {
       // Background box
       const boxColor = achievement.unlocked ? 0x2a3a2a : 0x1a1a2a;
       const borderColor = achievement.unlocked ? 0x44aa44 : 0x333366;
-      const box = this.add.rectangle(x, y, itemWidth / 2 - 10, itemHeight - 10, boxColor, 0.8);
+      const box = this.add.rectangle(x, y, boxWidth, itemHeight - 10, boxColor, 0.8);
       box.setStrokeStyle(2, borderColor);
 
-      // Icon
-      const icon = this.add.image(x - itemWidth / 4 + 40, y, achievement.icon);
-      icon.setScale(0.6);
+      // Calculate positions relative to box
+      const boxLeft = x - boxWidth / 2;
+      const boxRight = x + boxWidth / 2;
+
+      // Icon on the left
+      const icon = this.add.image(boxLeft + 30, y, achievement.icon);
+      icon.setScale(0.5);
       if (!achievement.unlocked) {
         icon.setTint(0x333333);
         icon.setAlpha(0.5);
       }
 
-      // Name
+      // Name - positioned after icon
+      const textX = boxLeft + 60;
       const nameColor = achievement.unlocked ? '#ffffff' : '#666666';
-      const name = this.add.text(x - itemWidth / 4 + 80, y - 12, achievement.name, {
-        fontSize: '16px',
+      this.add.text(textX, y - 12, achievement.name, {
+        fontSize: '14px',
         fontFamily: 'Arial',
         color: nameColor
       });
 
-      // Description
+      // Description - below name
       const descColor = achievement.unlocked ? '#aaaaaa' : '#444444';
-      const desc = this.add.text(x - itemWidth / 4 + 80, y + 8, achievement.description, {
-        fontSize: '12px',
+      this.add.text(textX, y + 6, achievement.description, {
+        fontSize: '11px',
         fontFamily: 'Arial',
         color: descColor
       });
 
-      // Progress bar for locked achievements
+      // Progress bar or checkmark on the right
       if (!achievement.unlocked) {
         const progress = achievementManager.getProgress(achievement.id);
-        const barWidth = 100;
-        const barX = x + itemWidth / 4 - 70;
+        const barWidth = 50;
+        const barX = boxRight - 45;
 
         // Background bar
-        this.add.rectangle(barX, y, barWidth, 8, 0x333333);
+        this.add.rectangle(barX, y - 5, barWidth, 6, 0x333333);
         // Progress fill
         if (progress > 0) {
-          const fillWidth = (barWidth - 2) * (progress / 100);
-          const fill = this.add.rectangle(barX - (barWidth - fillWidth) / 2, y, fillWidth, 6, 0x4444aa);
+          const fillWidth = barWidth * (progress / 100);
+          this.add.rectangle(barX - (barWidth - fillWidth) / 2, y - 5, fillWidth, 4, 0x4444aa);
         }
         // Progress text
-        this.add.text(barX + barWidth / 2 + 10, y, `${Math.floor(progress)}%`, {
+        this.add.text(barX, y + 10, `${Math.floor(progress)}%`, {
           fontSize: '10px',
           fontFamily: 'Arial',
           color: '#666666'
-        }).setOrigin(0, 0.5);
+        }).setOrigin(0.5);
       } else {
         // Checkmark for unlocked
-        const check = this.add.text(x + itemWidth / 4 - 30, y, '✓', {
+        this.add.text(boxRight - 25, y, '✓', {
           fontSize: '24px',
           fontFamily: 'Arial',
           color: '#44aa44'
-        });
-        check.setOrigin(0.5);
+        }).setOrigin(0.5);
       }
     });
   }
