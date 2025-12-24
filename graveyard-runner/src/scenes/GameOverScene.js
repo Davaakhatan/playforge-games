@@ -6,6 +6,7 @@ export default class GameOverScene extends Phaser.Scene {
   init(data) {
     this.finalScore = data.score || 0;
     this.collectibles = data.collectibles || 0;
+    this.maxCombo = data.maxCombo || 0;
     this.isNewHighScore = data.isNewHighScore || false;
   }
 
@@ -35,11 +36,20 @@ export default class GameOverScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     // Collectibles
-    this.add.text(width / 2, 340, `Pumpkins Collected: ${this.collectibles}`, {
-      fontSize: '28px',
+    this.add.text(width / 2, 330, `Pumpkins: ${this.collectibles}`, {
+      fontSize: '26px',
       fontFamily: 'Arial',
       color: '#ff6600'
     }).setOrigin(0.5);
+
+    // Max Combo
+    if (this.maxCombo > 0) {
+      this.add.text(width / 2, 370, `Max Combo: ${this.maxCombo}x`, {
+        fontSize: '26px',
+        fontFamily: 'Arial',
+        color: '#ffcc00'
+      }).setOrigin(0.5);
+    }
 
     // New high score
     if (this.isNewHighScore) {
