@@ -5,15 +5,36 @@ export default class GameScene extends Phaser.Scene {
     super({ key: 'GameScene' });
   }
 
-  init() {
-    this.score = 0;
+  init(data) {
+    this.score = data?.score || 0;
     this.partsCollected = 0;
     this.totalParts = 0;
-    this.lives = 3;
+    this.lives = data?.lives || 3;
     this.startTime = 0;
     this.gameOver = false;
     this.levelComplete = false;
-    this.currentLevel = 1;
+    this.currentLevel = data?.level || 1;
+
+    // Power-up states - persist across levels
+    this.hasSpeedBoost = data?.hasSpeedBoost || false;
+    this.hasShield = data?.hasShield || false;
+    this.extraJumps = data?.extraJumps || 0;
+
+    // Touch control states
+    this.touchMoving = false;
+    this.touchJumpPressed = false;
+    this.joystickVector = { x: 0 };
+  }
+
+  // Safe sound play helper (audio files may not exist)
+  playSound(key, config = {}) {
+    try {
+      if (this.sound.get(key) || this.cache.audio.exists(key)) {
+        this.sound.play(key, config);
+      }
+    } catch (e) {
+      // Audio not available, ignore
+    }
   }
 
   create() {
@@ -45,6 +66,9 @@ export default class GameScene extends Phaser.Scene {
       right: Phaser.Input.Keyboard.KeyCodes.D
     });
 
+    // Touch controls for mobile
+    this.createTouchControls(width, height);
+
     // ESC to pause
     this.input.keyboard.on('keydown-ESC', () => {
       this.scene.start('MenuScene');
@@ -55,6 +79,8 @@ export default class GameScene extends Phaser.Scene {
     this.physics.add.overlap(this.player, this.collectibles, this.collectPart, null, this);
     this.physics.add.overlap(this.player, this.hazards, this.hitHazard, null, this);
     this.physics.add.overlap(this.player, this.exitPortal, this.reachExit, null, this);
+    this.physics.add.overlap(this.player, this.powerups, this.collectPowerup, null, this);
+    this.physics.add.overlap(this.player, this.enemies, this.hitEnemy, null, this);
   }
 
   createStarfield(width, height) {
@@ -76,51 +102,27 @@ export default class GameScene extends Phaser.Scene {
     this.platforms = this.physics.add.staticGroup();
     this.collectibles = this.physics.add.group();
     this.hazards = this.physics.add.group();
+    this.powerups = this.physics.add.group();
+    this.enemies = this.physics.add.group();
 
     // Ground platform
     this.createPlatform(width / 2, height - 30, 'station1', 3, 0.8);
 
-    // Level layout - platforms at various positions
-    const platformLayout = [
-      { x: 200, y: height - 150, type: 'station2', scale: 0.6 },
-      { x: 500, y: height - 250, type: 'station3', scale: 0.6 },
-      { x: 800, y: height - 180, type: 'station4', scale: 0.6 },
-      { x: 1100, y: height - 300, type: 'station5', scale: 0.6 },
-      { x: 300, y: height - 400, type: 'station6', scale: 0.6 },
-      { x: 640, y: height - 450, type: 'station7', scale: 0.7 },
-      { x: 950, y: height - 400, type: 'station8', scale: 0.6 },
-      { x: 150, y: height - 550, type: 'station9', scale: 0.5 },
-      { x: 450, y: height - 580, type: 'station10', scale: 0.5 },
-      { x: 750, y: height - 560, type: 'station11', scale: 0.5 },
-      { x: 1050, y: height - 520, type: 'station12', scale: 0.5 },
-    ];
+    // Get level-specific layout
+    const levelData = this.getLevelData(this.currentLevel, width, height);
 
-    platformLayout.forEach(p => {
+    levelData.platforms.forEach(p => {
       this.createPlatform(p.x, p.y, p.type, 1, p.scale);
     });
 
     // Collectible parts
-    const partLocations = [
-      { x: 200, y: height - 200 },
-      { x: 500, y: height - 300 },
-      { x: 800, y: height - 230 },
-      { x: 1100, y: height - 350 },
-      { x: 300, y: height - 450 },
-      { x: 640, y: height - 500 },
-      { x: 950, y: height - 450 },
-      { x: 150, y: height - 600 },
-      { x: 750, y: height - 610 },
-      { x: 1050, y: height - 570 },
-    ];
-
-    partLocations.forEach((loc, i) => {
+    levelData.parts.forEach((loc, i) => {
       const partNum = (i % 10) + 1;
       const part = this.collectibles.create(loc.x, loc.y, `part${partNum}`);
       part.setScale(0.6);
       part.setTint(0x00ffff);
       part.body.setAllowGravity(false);
 
-      // Floating animation
       this.tweens.add({
         targets: part,
         y: loc.y - 10,
@@ -130,7 +132,6 @@ export default class GameScene extends Phaser.Scene {
         ease: 'Sine.easeInOut'
       });
 
-      // Spinning
       this.tweens.add({
         targets: part,
         angle: 360,
@@ -139,17 +140,10 @@ export default class GameScene extends Phaser.Scene {
       });
     });
 
-    this.totalParts = partLocations.length;
+    this.totalParts = levelData.parts.length;
 
     // Hazards (meteors)
-    const hazardLocations = [
-      { x: 350, y: height - 320, vx: 50 },
-      { x: 650, y: height - 380, vx: -40 },
-      { x: 550, y: height - 500, vx: 60 },
-      { x: 850, y: height - 480, vx: -50 },
-    ];
-
-    hazardLocations.forEach((loc, i) => {
+    levelData.hazards.forEach((loc, i) => {
       const meteor = this.hazards.create(loc.x, loc.y, `meteor${(i % 4) + 1}`);
       meteor.setScale(0.4);
       meteor.body.setAllowGravity(false);
@@ -157,7 +151,6 @@ export default class GameScene extends Phaser.Scene {
       meteor.setBounce(1);
       meteor.setCollideWorldBounds(true);
 
-      // Rotating
       this.tweens.add({
         targets: meteor,
         angle: 360,
@@ -166,13 +159,32 @@ export default class GameScene extends Phaser.Scene {
       });
     });
 
-    // Exit portal (top right)
-    this.exitPortal = this.physics.add.staticImage(1150, 100, 'effect15');
+    // Power-ups
+    if (levelData.powerups) {
+      levelData.powerups.forEach(pu => {
+        this.createPowerup(pu.x, pu.y, pu.type);
+      });
+    }
+
+    // Enemies
+    if (levelData.enemies) {
+      levelData.enemies.forEach(e => {
+        this.createEnemy(e.x, e.y, e.type, e.patrol);
+      });
+    }
+
+    // Boss on level 3
+    if (this.currentLevel === 3 && levelData.boss) {
+      this.createBoss(levelData.boss.x, levelData.boss.y);
+    }
+
+    // Exit portal
+    const exitPos = levelData.exit || { x: 1150, y: 100 };
+    this.exitPortal = this.physics.add.staticImage(exitPos.x, exitPos.y, 'effect15');
     this.exitPortal.setScale(1.2);
     this.exitPortal.setTint(0x00ff00);
-    this.exitPortal.setAlpha(0.3); // Inactive until all parts collected
+    this.exitPortal.setAlpha(0.3);
 
-    // Pulsing portal
     this.tweens.add({
       targets: this.exitPortal,
       scale: 1.4,
@@ -182,7 +194,312 @@ export default class GameScene extends Phaser.Scene {
     });
 
     // Platform to reach exit
-    this.createPlatform(1150, 160, 'station13', 1, 0.5);
+    this.createPlatform(exitPos.x, exitPos.y + 60, 'station13', 1, 0.5);
+  }
+
+  getLevelData(level, width, height) {
+    const levels = {
+      1: {
+        platforms: [
+          { x: 200, y: height - 150, type: 'station2', scale: 0.6 },
+          { x: 500, y: height - 250, type: 'station3', scale: 0.6 },
+          { x: 800, y: height - 180, type: 'station4', scale: 0.6 },
+          { x: 1100, y: height - 300, type: 'station5', scale: 0.6 },
+          { x: 300, y: height - 400, type: 'station6', scale: 0.6 },
+          { x: 640, y: height - 450, type: 'station7', scale: 0.7 },
+          { x: 950, y: height - 400, type: 'station8', scale: 0.6 },
+          { x: 150, y: height - 550, type: 'station9', scale: 0.5 },
+          { x: 450, y: height - 580, type: 'station10', scale: 0.5 },
+          { x: 750, y: height - 560, type: 'station11', scale: 0.5 },
+          { x: 1050, y: height - 520, type: 'station12', scale: 0.5 },
+        ],
+        parts: [
+          { x: 200, y: height - 200 }, { x: 500, y: height - 300 },
+          { x: 800, y: height - 230 }, { x: 1100, y: height - 350 },
+          { x: 300, y: height - 450 }, { x: 640, y: height - 500 },
+          { x: 950, y: height - 450 }, { x: 150, y: height - 600 },
+        ],
+        hazards: [
+          { x: 350, y: height - 320, vx: 50 },
+          { x: 650, y: height - 380, vx: -40 },
+        ],
+        powerups: [
+          { x: 750, y: height - 610, type: 'speed' }
+        ],
+        exit: { x: 1150, y: 100 }
+      },
+      2: {
+        platforms: [
+          { x: 150, y: height - 120, type: 'station2', scale: 0.5 },
+          { x: 350, y: height - 200, type: 'station3', scale: 0.5 },
+          { x: 550, y: height - 280, type: 'station4', scale: 0.5 },
+          { x: 750, y: height - 200, type: 'station5', scale: 0.5 },
+          { x: 950, y: height - 280, type: 'station6', scale: 0.5 },
+          { x: 1100, y: height - 180, type: 'station7', scale: 0.5 },
+          { x: 200, y: height - 380, type: 'station8', scale: 0.5 },
+          { x: 450, y: height - 450, type: 'station9', scale: 0.5 },
+          { x: 700, y: height - 400, type: 'station10', scale: 0.5 },
+          { x: 900, y: height - 480, type: 'station11', scale: 0.5 },
+          { x: 1100, y: height - 380, type: 'station12', scale: 0.5 },
+          { x: 300, y: height - 560, type: 'station13', scale: 0.5 },
+          { x: 600, y: height - 580, type: 'station14', scale: 0.5 },
+          { x: 850, y: height - 600, type: 'station15', scale: 0.5 },
+        ],
+        parts: [
+          { x: 150, y: height - 170 }, { x: 550, y: height - 330 },
+          { x: 950, y: height - 330 }, { x: 200, y: height - 430 },
+          { x: 700, y: height - 450 }, { x: 1100, y: height - 430 },
+          { x: 300, y: height - 610 }, { x: 600, y: height - 630 },
+          { x: 850, y: height - 650 },
+        ],
+        hazards: [
+          { x: 300, y: height - 300, vx: 60 },
+          { x: 600, y: height - 350, vx: -70 },
+          { x: 800, y: height - 500, vx: 50 },
+          { x: 500, y: height - 550, vx: -60 },
+        ],
+        enemies: [
+          { x: 450, y: height - 500, type: 'patrol', patrol: 100 },
+          { x: 900, y: height - 530, type: 'patrol', patrol: 80 },
+        ],
+        powerups: [
+          { x: 1100, y: height - 230, type: 'shield' },
+          { x: 450, y: height - 500, type: 'jump' }
+        ],
+        exit: { x: 1100, y: 80 }
+      },
+      3: {
+        platforms: [
+          { x: 150, y: height - 100, type: 'station2', scale: 0.5 },
+          { x: 400, y: height - 180, type: 'station3', scale: 0.5 },
+          { x: 250, y: height - 280, type: 'station4', scale: 0.5 },
+          { x: 500, y: height - 350, type: 'station5', scale: 0.6 },
+          { x: 750, y: height - 280, type: 'station6', scale: 0.5 },
+          { x: 950, y: height - 180, type: 'station7', scale: 0.5 },
+          { x: 1100, y: height - 100, type: 'station8', scale: 0.5 },
+          { x: 150, y: height - 420, type: 'station9', scale: 0.5 },
+          { x: 350, y: height - 500, type: 'station10', scale: 0.5 },
+          { x: 600, y: height - 550, type: 'station11', scale: 0.6 },
+          { x: 850, y: height - 500, type: 'station12', scale: 0.5 },
+          { x: 1050, y: height - 420, type: 'station13', scale: 0.5 },
+          { x: 600, y: height - 150, type: 'station14', scale: 0.8 }, // Boss arena
+        ],
+        parts: [
+          { x: 150, y: height - 150 }, { x: 400, y: height - 230 },
+          { x: 250, y: height - 330 }, { x: 750, y: height - 330 },
+          { x: 1100, y: height - 150 }, { x: 150, y: height - 470 },
+          { x: 350, y: height - 550 }, { x: 850, y: height - 550 },
+          { x: 1050, y: height - 470 }, { x: 600, y: height - 600 },
+        ],
+        hazards: [
+          { x: 300, y: height - 350, vx: 80 },
+          { x: 800, y: height - 350, vx: -80 },
+          { x: 450, y: height - 480, vx: 70 },
+          { x: 750, y: height - 480, vx: -70 },
+        ],
+        enemies: [
+          { x: 500, y: height - 400, type: 'patrol', patrol: 120 },
+          { x: 150, y: height - 470, type: 'stationary' },
+          { x: 1050, y: height - 470, type: 'stationary' },
+        ],
+        powerups: [
+          { x: 500, y: height - 400, type: 'shield' },
+          { x: 600, y: height - 600, type: 'speed' },
+        ],
+        boss: { x: 600, y: height - 220 },
+        exit: { x: 600, y: 60 }
+      }
+    };
+
+    return levels[level] || levels[1];
+  }
+
+  createPowerup(x, y, type) {
+    const textures = { speed: 'effect5', shield: 'effect6', jump: 'effect7' };
+    const colors = { speed: 0xffff00, shield: 0x00ffff, jump: 0x00ff00 };
+
+    const powerup = this.powerups.create(x, y, textures[type] || 'effect5');
+    powerup.setScale(0.6);
+    powerup.setTint(colors[type] || 0xffffff);
+    powerup.body.setAllowGravity(false);
+    powerup.setData('type', type);
+
+    this.tweens.add({
+      targets: powerup,
+      y: y - 8,
+      scale: 0.7,
+      duration: 600,
+      yoyo: true,
+      repeat: -1
+    });
+  }
+
+  createEnemy(x, y, type, patrol) {
+    const enemy = this.enemies.create(x, y, 'ship2');
+    enemy.setScale(0.5);
+    enemy.setTint(0xff0000);
+    enemy.body.setAllowGravity(false);
+    enemy.setData('type', type);
+
+    if (type === 'patrol' && patrol) {
+      this.tweens.add({
+        targets: enemy,
+        x: x + patrol,
+        duration: 1500,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Linear'
+      });
+    }
+
+    // Spinning
+    this.tweens.add({
+      targets: enemy,
+      angle: 360,
+      duration: 3000,
+      repeat: -1
+    });
+  }
+
+  createBoss(x, y) {
+    this.boss = this.enemies.create(x, y, 'ship7');
+    this.boss.setScale(1.2);
+    this.boss.setTint(0xff00ff);
+    this.boss.body.setAllowGravity(false);
+    this.boss.setData('type', 'boss');
+    this.boss.setData('health', 5);
+
+    // Boss movement pattern
+    this.tweens.add({
+      targets: this.boss,
+      x: x + 150,
+      duration: 2000,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut'
+    });
+
+    // Boss health bar
+    this.bossHealthBg = this.add.rectangle(x, y - 50, 100, 10, 0x333333);
+    this.bossHealthBar = this.add.rectangle(x, y - 50, 96, 6, 0xff0000);
+
+    // Boss shoots
+    this.bossShootTimer = this.time.addEvent({
+      delay: 2000,
+      callback: this.bossShoot,
+      callbackScope: this,
+      loop: true
+    });
+  }
+
+  bossShoot() {
+    if (!this.boss || !this.boss.active || this.gameOver) return;
+
+    for (let i = -1; i <= 1; i++) {
+      const bullet = this.hazards.create(this.boss.x + i * 30, this.boss.y + 30, 'missile4');
+      bullet.setScale(0.4);
+      bullet.body.setAllowGravity(false);
+      bullet.setVelocityY(200);
+      bullet.setTint(0xff00ff);
+    }
+  }
+
+  collectPowerup(player, powerup) {
+    const type = powerup.getData('type');
+    powerup.destroy();
+    this.playSound('collect', { volume: 0.5 });
+
+    switch (type) {
+      case 'speed':
+        this.hasSpeedBoost = true;
+        this.showPowerupText('SPEED BOOST!', '#ffff00');
+        this.time.delayedCall(8000, () => {
+          this.hasSpeedBoost = false;
+          this.updatePowerupIndicators();
+        });
+        break;
+      case 'shield':
+        this.hasShield = true;
+        this.player.setTint(0x00ffff);
+        this.showPowerupText('SHIELD!', '#00ffff');
+        break;
+      case 'jump':
+        this.extraJumps = 2;
+        this.showPowerupText('TRIPLE JUMP!', '#00ff00');
+        break;
+    }
+    this.updatePowerupIndicators();
+  }
+
+  hitEnemy(player, enemy) {
+    if (this.hasShield) {
+      this.hasShield = false;
+      this.player.clearTint();
+      this.updatePowerupIndicators();
+      enemy.destroy();
+
+      if (enemy === this.boss) {
+        const health = this.boss.getData('health') - 1;
+        if (health <= 0) {
+          this.defeatBoss();
+        } else {
+          this.boss.setData('health', health);
+          if (this.bossHealthBar) {
+            this.bossHealthBar.width = 96 * (health / 5);
+          }
+        }
+      }
+      return;
+    }
+
+    if (enemy.getData('type') === 'boss') {
+      this.loseLife();
+    } else {
+      this.loseLife();
+    }
+  }
+
+  defeatBoss() {
+    if (this.bossShootTimer) this.bossShootTimer.destroy();
+    if (this.bossHealthBg) this.bossHealthBg.destroy();
+    if (this.bossHealthBar) this.bossHealthBar.destroy();
+
+    // Boss explosion
+    this.cameras.main.shake(500, 0.02);
+    this.playSound('win', { volume: 0.7 });
+
+    const effect = this.add.image(this.boss.x, this.boss.y, 'effect15');
+    effect.setScale(2);
+    this.tweens.add({
+      targets: effect,
+      scale: 4,
+      alpha: 0,
+      duration: 1000,
+      onComplete: () => effect.destroy()
+    });
+
+    this.boss.destroy();
+    this.boss = null;
+
+    this.showPowerupText('BOSS DEFEATED!', '#ff00ff');
+    this.score += 1000;
+  }
+
+  showPowerupText(text, color) {
+    const powerupText = this.add.text(this.player.x, this.player.y - 60, text, {
+      fontSize: '24px',
+      fontFamily: 'Arial Black',
+      color: color
+    });
+    powerupText.setOrigin(0.5);
+
+    this.tweens.add({
+      targets: powerupText,
+      y: powerupText.y - 50,
+      alpha: 0,
+      duration: 1000,
+      onComplete: () => powerupText.destroy()
+    });
   }
 
   createPlatform(x, y, texture, count, scale) {
@@ -233,6 +550,124 @@ export default class GameScene extends Phaser.Scene {
       fontFamily: 'Arial',
       color: '#888888'
     }).setOrigin(0.5, 0);
+
+    // Score display
+    this.scoreText = this.add.text(16, 84, `Score: ${this.score}`, {
+      fontSize: '20px',
+      fontFamily: 'Arial',
+      color: '#88ff88'
+    });
+
+    // Mute button
+    this.isMuted = this.sound.mute;
+    this.muteBtn = this.add.text(width - 16, 50, this.isMuted ? '[Sound: OFF]' : '[Sound: ON]', {
+      fontSize: '16px',
+      fontFamily: 'Arial',
+      color: '#888888'
+    });
+    this.muteBtn.setOrigin(1, 0);
+    this.muteBtn.setInteractive({ useHandCursor: true });
+    this.muteBtn.on('pointerdown', () => {
+      this.isMuted = !this.isMuted;
+      this.sound.mute = this.isMuted;
+      this.muteBtn.setText(this.isMuted ? '[Sound: OFF]' : '[Sound: ON]');
+    });
+
+    // Power-up indicators
+    this.powerupIndicators = this.add.text(width - 16, 80, '', {
+      fontSize: '14px',
+      fontFamily: 'Arial',
+      color: '#ffff00'
+    });
+    this.powerupIndicators.setOrigin(1, 0);
+    this.updatePowerupIndicators();
+  }
+
+  updatePowerupIndicators() {
+    const indicators = [];
+    if (this.hasSpeedBoost) indicators.push('SPEED');
+    if (this.hasShield) indicators.push('SHIELD');
+    if (this.extraJumps > 0) indicators.push(`JUMPS+${this.extraJumps}`);
+    this.powerupIndicators.setText(indicators.join(' | '));
+  }
+
+  createTouchControls(width, height) {
+    // Only show on touch devices
+    if (!this.sys.game.device.input.touch) return;
+
+    // Virtual joystick on left side (horizontal only for platformer)
+    const joystickX = 100;
+    const joystickY = height - 100;
+
+    this.joystickBase = this.add.circle(joystickX, joystickY, 50, 0x333333, 0.5);
+    this.joystickBase.setStrokeStyle(2, 0x666666);
+    this.joystickBase.setScrollFactor(0);
+    this.joystickBase.setDepth(100);
+
+    this.joystickThumb = this.add.circle(joystickX, joystickY, 25, 0x666666, 0.8);
+    this.joystickThumb.setScrollFactor(0);
+    this.joystickThumb.setDepth(101);
+
+    // Jump button on right side
+    this.jumpButton = this.add.circle(width - 90, height - 100, 45, 0x00cc66, 0.6);
+    this.jumpButton.setStrokeStyle(3, 0x00ff88);
+    this.jumpButton.setScrollFactor(0);
+    this.jumpButton.setDepth(100);
+    this.jumpButton.setInteractive();
+
+    const jumpLabel = this.add.text(width - 90, height - 100, 'JUMP', {
+      fontSize: '16px',
+      fontFamily: 'Arial',
+      color: '#ffffff'
+    });
+    jumpLabel.setOrigin(0.5);
+    jumpLabel.setScrollFactor(0);
+    jumpLabel.setDepth(102);
+
+    // Joystick touch handling
+    this.input.on('pointerdown', (pointer) => {
+      if (pointer.x < width / 2) {
+        this.joystickPointer = pointer;
+        this.touchMoving = true;
+      }
+    });
+
+    this.input.on('pointermove', (pointer) => {
+      if (this.touchMoving && this.joystickPointer && pointer.id === this.joystickPointer.id) {
+        const dx = pointer.x - this.joystickBase.x;
+        const maxDistance = 40;
+
+        // Horizontal movement only for platformer
+        const clampedX = Phaser.Math.Clamp(dx, -maxDistance, maxDistance);
+        this.joystickThumb.setPosition(this.joystickBase.x + clampedX, this.joystickBase.y);
+        this.joystickVector.x = clampedX / maxDistance;
+      }
+    });
+
+    this.input.on('pointerup', (pointer) => {
+      if (this.joystickPointer && pointer.id === this.joystickPointer.id) {
+        this.touchMoving = false;
+        this.joystickPointer = null;
+        this.joystickThumb.setPosition(this.joystickBase.x, this.joystickBase.y);
+        this.joystickVector.x = 0;
+      }
+    });
+
+    // Jump button handling
+    this.jumpButton.on('pointerdown', () => {
+      this.touchJumpPressed = true;
+      this.jumpButton.setFillStyle(0x00ff88);
+    });
+
+    this.jumpButton.on('pointerup', () => {
+      this.touchJumpPressed = false;
+      this.jumpButton.setFillStyle(0x00cc66, 0.6);
+    });
+
+    this.jumpButton.on('pointerout', () => {
+      this.touchJumpPressed = false;
+      this.jumpButton.setFillStyle(0x00cc66, 0.6);
+    });
   }
 
   update() {
@@ -245,40 +680,68 @@ export default class GameScene extends Phaser.Scene {
     const secs = seconds % 60;
     this.timerText.setText(`Time: ${minutes}:${secs.toString().padStart(2, '0')}`);
 
-    // Player movement
-    const speed = 250;
+    // Player movement - speed boost power-up
+    const speed = this.hasSpeedBoost ? 350 : 250;
     const jumpPower = -450;
 
-    // Horizontal movement
-    if (this.cursors.left.isDown || this.wasd.left.isDown) {
+    // Horizontal movement (keyboard + touch)
+    const leftPressed = this.cursors.left.isDown || this.wasd.left.isDown;
+    const rightPressed = this.cursors.right.isDown || this.wasd.right.isDown;
+    const touchMoveX = this.touchMoving ? this.joystickVector.x : 0;
+
+    if (leftPressed || touchMoveX < -0.3) {
       this.player.setVelocityX(-speed);
       this.player.setFlipX(true);
-    } else if (this.cursors.right.isDown || this.wasd.right.isDown) {
+    } else if (rightPressed || touchMoveX > 0.3) {
       this.player.setVelocityX(speed);
       this.player.setFlipX(false);
+    } else if (this.touchMoving && Math.abs(touchMoveX) > 0.1) {
+      // Gradual touch movement
+      this.player.setVelocityX(speed * touchMoveX);
+      if (touchMoveX < 0) this.player.setFlipX(true);
+      else this.player.setFlipX(false);
     } else {
       this.player.setVelocityX(0);
     }
 
-    // Jumping
-    const onGround = this.player.body.touching.down;
+    // Jumping with extra jumps power-up
+    const onGround = this.player.body.touching.down || this.player.body.blocked.down;
+    const maxAirJumps = 1 + this.extraJumps; // Base double jump + extra jumps
 
     if (onGround) {
       this.player.setData('isJumping', false);
-      this.player.setData('canDoubleJump', true);
+      this.player.setData('airJumpsUsed', 0);
+      this.player.setData('touchJumpConsumed', false);
     }
 
-    if (Phaser.Input.Keyboard.JustDown(this.cursors.up) ||
-        Phaser.Input.Keyboard.JustDown(this.wasd.up)) {
+    // Keyboard jump
+    const keyboardJump = Phaser.Input.Keyboard.JustDown(this.cursors.up) ||
+                         Phaser.Input.Keyboard.JustDown(this.wasd.up);
+
+    // Touch jump (only trigger once per press)
+    const touchJump = this.touchJumpPressed && !this.player.getData('touchJumpConsumed');
+    if (touchJump) {
+      this.player.setData('touchJumpConsumed', true);
+    }
+
+    if (keyboardJump || touchJump) {
       if (onGround) {
         this.player.setVelocityY(jumpPower);
         this.player.setData('isJumping', true);
-        this.sound.play('jump', { volume: 0.3 });
-      } else if (this.player.getData('canDoubleJump')) {
-        this.player.setVelocityY(jumpPower * 0.85);
-        this.player.setData('canDoubleJump', false);
-        this.sound.play('jump', { volume: 0.2 });
+        this.playSound('jump', { volume: 0.3 });
+      } else {
+        const airJumpsUsed = this.player.getData('airJumpsUsed') || 0;
+        if (airJumpsUsed < maxAirJumps) {
+          this.player.setVelocityY(jumpPower * 0.85);
+          this.player.setData('airJumpsUsed', airJumpsUsed + 1);
+          this.playSound('jump', { volume: 0.2 });
+        }
       }
+    }
+
+    // Reset touch jump consumed when button released
+    if (!this.touchJumpPressed) {
+      this.player.setData('touchJumpConsumed', false);
     }
 
     // Check if player fell off
@@ -291,7 +754,7 @@ export default class GameScene extends Phaser.Scene {
     part.destroy();
     this.partsCollected++;
     this.partsText.setText(`Parts: ${this.partsCollected}/${this.totalParts}`);
-    this.sound.play('collect', { volume: 0.5 });
+    this.playSound('collect', { volume: 0.5 });
 
     // Show collect effect
     const effect = this.add.image(part.x, part.y, 'effect5');
@@ -332,6 +795,22 @@ export default class GameScene extends Phaser.Scene {
   hitHazard(_player, _hazard) {
     if (this.player.getData('invincible')) return;
 
+    // Shield absorbs one hit
+    if (this.hasShield) {
+      this.hasShield = false;
+      this.updatePowerupIndicators();
+      this.player.setData('invincible', true);
+      this.player.setAlpha(0.5);
+      this.showPowerupText('Shield Broken!', '#ff6666');
+      this.cameras.main.shake(100, 0.005);
+
+      this.time.delayedCall(1000, () => {
+        this.player.setData('invincible', false);
+        this.player.setAlpha(1);
+      });
+      return;
+    }
+
     this.loseLife();
   }
 
@@ -340,7 +819,7 @@ export default class GameScene extends Phaser.Scene {
 
     this.lives--;
     this.livesText.setText(`Lives: ${this.lives}`);
-    this.sound.play('hurt', { volume: 0.5 });
+    this.playSound('hurt', { volume: 0.5 });
 
     if (this.lives <= 0) {
       this.endGame(false);
@@ -370,27 +849,66 @@ export default class GameScene extends Phaser.Scene {
     if (this.levelComplete) return;
 
     this.levelComplete = true;
-    this.sound.play('win', { volume: 0.7 });
+    this.playSound('win', { volume: 0.7 });
 
-    const completionTime = Date.now() - this.startTime;
+    const levelTime = Date.now() - this.startTime;
+    const levelScore = 1000 + Math.max(0, 5000 - Math.floor(levelTime / 100));
 
-    // Save best time
-    const bestTime = localStorage.getItem('platformerHighScore') || Infinity;
-    if (completionTime < bestTime) {
-      localStorage.setItem('platformerHighScore', completionTime);
-    }
+    // Check if there are more levels
+    const maxLevel = 3;
 
-    // Victory effect
-    this.cameras.main.flash(1000, 0, 255, 100);
+    if (this.currentLevel < maxLevel) {
+      // Progress to next level
+      this.cameras.main.flash(500, 0, 255, 100);
 
-    this.time.delayedCall(1500, () => {
-      this.scene.start('GameOverScene', {
-        won: true,
-        time: completionTime,
-        parts: this.partsCollected,
-        isNewRecord: completionTime < bestTime
+      const nextLevelText = this.add.text(
+        this.cameras.main.width / 2,
+        this.cameras.main.height / 2,
+        `Level ${this.currentLevel} Complete!\n+${levelScore} points`,
+        {
+          fontSize: '32px',
+          fontFamily: 'Arial Black',
+          color: '#00ff00',
+          align: 'center'
+        }
+      );
+      nextLevelText.setOrigin(0.5);
+
+      this.time.delayedCall(2000, () => {
+        this.scene.restart({
+          level: this.currentLevel + 1,
+          score: (this.score || 0) + levelScore,
+          lives: this.lives,
+          hasSpeedBoost: this.hasSpeedBoost,
+          hasShield: this.hasShield,
+          extraJumps: this.extraJumps
+        });
       });
-    });
+    } else {
+      // Final level complete - game won!
+      const totalTime = Date.now() - this.startTime;
+      const finalScore = (this.score || 0) + levelScore;
+
+      // Save best score
+      const bestScore = parseInt(localStorage.getItem('platformerHighScore')) || 0;
+      if (finalScore > bestScore) {
+        localStorage.setItem('platformerHighScore', finalScore);
+      }
+
+      // Victory effect
+      this.cameras.main.flash(1000, 0, 255, 100);
+
+      this.time.delayedCall(1500, () => {
+        this.scene.start('GameOverScene', {
+          won: true,
+          score: finalScore,
+          time: totalTime,
+          parts: this.partsCollected,
+          level: this.currentLevel,
+          isNewRecord: finalScore > bestScore
+        });
+      });
+    }
   }
 
   endGame(won) {

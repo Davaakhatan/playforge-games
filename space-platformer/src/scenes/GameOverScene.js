@@ -10,6 +10,8 @@ export default class GameOverScene extends Phaser.Scene {
     this.completionTime = data.time || 0;
     this.partsCollected = data.parts || 0;
     this.isNewRecord = data.isNewRecord || false;
+    this.finalScore = data.score || 0;
+    this.finalLevel = data.level || 1;
   }
 
   create() {
@@ -91,8 +93,8 @@ export default class GameOverScene extends Phaser.Scene {
   }
 
   showVictory(width) {
-    const title = this.add.text(width / 2, 100, 'ESCAPE SUCCESSFUL!', {
-      fontSize: '56px',
+    const title = this.add.text(width / 2, 80, 'ALL LEVELS COMPLETE!', {
+      fontSize: '48px',
       fontFamily: 'Arial Black',
       color: '#00ff88',
       stroke: '#003322',
@@ -100,8 +102,8 @@ export default class GameOverScene extends Phaser.Scene {
     });
     title.setOrigin(0.5);
 
-    const astronaut = this.add.image(width / 2, 220, 'astro1');
-    astronaut.setScale(1.5);
+    const astronaut = this.add.image(width / 2, 190, 'astro1');
+    astronaut.setScale(1.3);
     this.tweens.add({
       targets: astronaut,
       angle: 360,
@@ -109,18 +111,33 @@ export default class GameOverScene extends Phaser.Scene {
       repeat: -1
     });
 
-    const timeText = this.add.text(width / 2, 320, `Time: ${this.formatTime(this.completionTime)}`, {
-      fontSize: '32px',
+    // Score display
+    const scoreText = this.add.text(width / 2, 280, `Final Score: ${this.finalScore}`, {
+      fontSize: '36px',
+      fontFamily: 'Arial Black',
+      color: '#ffff00'
+    });
+    scoreText.setOrigin(0.5);
+
+    const timeText = this.add.text(width / 2, 330, `Total Time: ${this.formatTime(this.completionTime)}`, {
+      fontSize: '24px',
       fontFamily: 'Arial',
       color: '#ffffff'
     });
     timeText.setOrigin(0.5);
 
+    const levelText = this.add.text(width / 2, 365, `Levels Completed: ${this.finalLevel}`, {
+      fontSize: '20px',
+      fontFamily: 'Arial',
+      color: '#aaaaaa'
+    });
+    levelText.setOrigin(0.5);
+
     if (this.isNewRecord) {
-      const recordText = this.add.text(width / 2, 370, 'NEW RECORD!', {
+      const recordText = this.add.text(width / 2, 405, 'NEW HIGH SCORE!', {
         fontSize: '28px',
         fontFamily: 'Arial Black',
-        color: '#ffff00'
+        color: '#ff00ff'
       });
       recordText.setOrigin(0.5);
 

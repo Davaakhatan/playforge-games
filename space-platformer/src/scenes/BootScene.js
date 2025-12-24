@@ -33,55 +33,62 @@ export default class BootScene extends Phaser.Scene {
       loadingText.destroy();
     });
 
-    // Load astronaut sprites (player character)
+    // Load astronaut sprites (player character) - files are spaceAstronauts_001.png format
     for (let i = 1; i <= 18; i++) {
-      const num = i.toString().padStart(2, '0');
-      this.load.image(`astro${i}`, `assets/images/Astronauts/spaceAstronauts_0${num}.png`);
+      const num = i.toString().padStart(3, '0');
+      this.load.image(`astro${i}`, `assets/images/Astronauts/spaceAstronauts_${num}.png`);
     }
 
-    // Load station parts (platforms)
+    // Load station parts (platforms) - files are spaceStation_001.png format
     for (let i = 1; i <= 15; i++) {
       const num = i.toString().padStart(3, '0');
-      this.load.image(`station${i}`, `assets/images/Station/spaceStation_0${num}.png`);
+      this.load.image(`station${i}`, `assets/images/Station/spaceStation_${num}.png`);
     }
 
-    // Load building parts
-    for (let i = 1; i <= 27; i++) {
+    // Load building parts - files are spaceBuilding_001.png format (25 total)
+    for (let i = 1; i <= 25; i++) {
       const num = i.toString().padStart(3, '0');
-      this.load.image(`building${i}`, `assets/images/Building/spaceBuilding_0${num}.png`);
+      this.load.image(`building${i}`, `assets/images/Building/spaceBuilding_${num}.png`);
     }
 
-    // Load meteors (hazards)
+    // Load meteors (hazards) - files are spaceMeteors_001.png format
     for (let i = 1; i <= 4; i++) {
-      this.load.image(`meteor${i}`, `assets/images/spaceMeteors_00${i}.png`);
+      const num = i.toString().padStart(3, '0');
+      this.load.image(`meteor${i}`, `assets/images/Meteors/spaceMeteors_${num}.png`);
     }
 
-    // Load effects
+    // Load effects - files are spaceEffects_001.png format
     for (let i = 1; i <= 18; i++) {
       const num = i.toString().padStart(3, '0');
-      this.load.image(`effect${i}`, `assets/images/Effects/spaceEffects_0${num}.png`);
+      this.load.image(`effect${i}`, `assets/images/Effects/spaceEffects_${num}.png`);
     }
 
-    // Load parts (collectibles)
+    // Load parts (collectibles) - files are spaceParts_001.png format
     for (let i = 1; i <= 56; i++) {
       const num = i.toString().padStart(3, '0');
-      this.load.image(`part${i}`, `assets/images/Parts/spaceParts_0${num}.png`);
+      this.load.image(`part${i}`, `assets/images/Parts/spaceParts_${num}.png`);
     }
 
-    // Load rocket parts (decoration)
+    // Load rocket parts (decoration) - files are spaceRocketParts_001.png format
     for (let i = 1; i <= 20; i++) {
       const num = i.toString().padStart(3, '0');
-      this.load.image(`rocketPart${i}`, `assets/images/Rocket parts/spaceRocketParts_0${num}.png`);
+      this.load.image(`rocketPart${i}`, `assets/images/Rocket parts/spaceRocketParts_${num}.png`);
     }
 
     // Stars
-    this.load.image('star', 'assets/images/spaceEffects_004.png');
+    this.load.image('star', 'assets/images/Effects/spaceEffects_004.png');
 
-    // Audio
-    this.load.audio('jump', 'assets/audio/laser.wav');
-    this.load.audio('collect', 'assets/audio/powerup.wav');
-    this.load.audio('hurt', 'assets/audio/hit.wav');
-    this.load.audio('win', 'assets/audio/powerup.wav');
+    // Ships for enemies - files are spaceShips_001.png format
+    for (let i = 1; i <= 9; i++) {
+      const num = i.toString().padStart(3, '0');
+      this.load.image(`ship${i}`, `assets/images/Ships/spaceShips_${num}.png`);
+    }
+
+    // Missiles for boss bullets - files are spaceMissiles_001.png format
+    for (let i = 1; i <= 9; i++) {
+      const num = i.toString().padStart(3, '0');
+      this.load.image(`missile${i}`, `assets/images/Missiles/spaceMissiles_${num}.png`);
+    }
   }
 
   create() {
