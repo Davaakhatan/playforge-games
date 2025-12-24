@@ -23,29 +23,29 @@ export default class MenuScene extends Phaser.Scene {
     }
 
     // Title
-    const title = this.add.text(width / 2, 80, 'SPACE STATION ESCAPE', {
-      fontSize: '48px',
+    const title = this.add.text(width / 2, 120, 'SPACE STATION ESCAPE', {
+      fontSize: '56px',
       fontFamily: 'Arial Black',
       color: '#00ff88',
       stroke: '#003322',
-      strokeThickness: 6
+      strokeThickness: 8
     });
     title.setOrigin(0.5);
 
     // Subtitle
-    const subtitle = this.add.text(width / 2, 135, 'A Playforge Platformer', {
-      fontSize: '20px',
+    const subtitle = this.add.text(width / 2, 190, 'A Playforge Platformer', {
+      fontSize: '24px',
       fontFamily: 'Arial',
       color: '#888888'
     });
     subtitle.setOrigin(0.5);
 
     // Animated astronaut
-    const astronaut = this.add.image(width / 2, 250, 'astro1');
-    astronaut.setScale(1.3);
+    const astronaut = this.add.image(width / 2, 320, 'astro1');
+    astronaut.setScale(1.5);
     this.tweens.add({
       targets: astronaut,
-      y: 270,
+      y: 340,
       duration: 1500,
       yoyo: true,
       repeat: -1,
@@ -53,7 +53,7 @@ export default class MenuScene extends Phaser.Scene {
     });
 
     // Play button
-    const playButton = this.add.text(width / 2, 380, '[ START GAME ]', {
+    const playButton = this.add.text(width / 2, 450, '[ START GAME ]', {
       fontSize: '32px',
       fontFamily: 'Arial',
       color: '#00ff00'
@@ -76,7 +76,7 @@ export default class MenuScene extends Phaser.Scene {
     });
 
     // Controls
-    const controls = this.add.text(width / 2, 480,
+    const controls = this.add.text(width / 2, 540,
       'CONTROLS:\nArrow Keys / WASD - Move & Jump\nCollect all parts to escape!', {
       fontSize: '16px',
       fontFamily: 'Arial',
@@ -87,8 +87,8 @@ export default class MenuScene extends Phaser.Scene {
 
     // High score
     const highScore = localStorage.getItem('platformerHighScore') || 0;
-    const highScoreText = this.add.text(width / 2, 570, `Best Time: ${this.formatTime(highScore)}`, {
-      fontSize: '18px',
+    const highScoreText = this.add.text(width / 2, 620, `Best Time: ${this.formatTime(highScore)}`, {
+      fontSize: '20px',
       fontFamily: 'Arial',
       color: '#ffaa00'
     });
