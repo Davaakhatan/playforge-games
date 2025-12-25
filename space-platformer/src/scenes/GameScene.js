@@ -173,8 +173,8 @@ export default class GameScene extends Phaser.Scene {
       });
     }
 
-    // Boss on level 3
-    if (this.currentLevel === 3 && levelData.boss) {
+    // Boss on level 5 and 10
+    if ((this.currentLevel === 5 || this.currentLevel === 10) && levelData.boss) {
       this.createBoss(levelData.boss.x, levelData.boss.y);
     }
 
@@ -269,6 +269,7 @@ export default class GameScene extends Phaser.Scene {
         exit: { x: 1100, y: 80 }
       },
       3: {
+        // Level 3 - Challenging but fair (no boss)
         platforms: [
           { x: 150, y: height - 100, type: 'station2', scale: 0.5 },
           { x: 400, y: height - 180, type: 'station3', scale: 0.5 },
@@ -282,29 +283,328 @@ export default class GameScene extends Phaser.Scene {
           { x: 600, y: height - 550, type: 'station11', scale: 0.6 },
           { x: 850, y: height - 500, type: 'station12', scale: 0.5 },
           { x: 1050, y: height - 420, type: 'station13', scale: 0.5 },
-          { x: 600, y: height - 150, type: 'station14', scale: 0.8 }, // Boss arena
         ],
         parts: [
           { x: 150, y: height - 150 }, { x: 400, y: height - 230 },
           { x: 250, y: height - 330 }, { x: 750, y: height - 330 },
           { x: 1100, y: height - 150 }, { x: 150, y: height - 470 },
           { x: 350, y: height - 550 }, { x: 850, y: height - 550 },
-          { x: 1050, y: height - 470 }, { x: 600, y: height - 600 },
         ],
         hazards: [
-          { x: 300, y: height - 350, vx: 80 },
-          { x: 800, y: height - 350, vx: -80 },
-          { x: 450, y: height - 480, vx: 70 },
-          { x: 750, y: height - 480, vx: -70 },
+          { x: 300, y: height - 350, vx: 45 },
+          { x: 800, y: height - 350, vx: -45 },
+          { x: 550, y: height - 480, vx: 40 },
         ],
         enemies: [
-          { x: 500, y: height - 400, type: 'patrol', patrol: 120 },
-          { x: 150, y: height - 470, type: 'stationary' },
-          { x: 1050, y: height - 470, type: 'stationary' },
+          { x: 500, y: height - 400, type: 'patrol', patrol: 100 },
         ],
         powerups: [
           { x: 500, y: height - 400, type: 'shield' },
           { x: 600, y: height - 600, type: 'speed' },
+          { x: 1050, y: height - 470, type: 'jump' },
+        ],
+        exit: { x: 1150, y: 100 }
+      },
+      4: {
+        // Level 4 - More platforms, more enemies, faster hazards
+        platforms: [
+          { x: 120, y: height - 120, type: 'station2', scale: 0.5 },
+          { x: 320, y: height - 200, type: 'station3', scale: 0.5 },
+          { x: 520, y: height - 150, type: 'station4', scale: 0.5 },
+          { x: 720, y: height - 230, type: 'station5', scale: 0.5 },
+          { x: 920, y: height - 150, type: 'station6', scale: 0.5 },
+          { x: 1120, y: height - 200, type: 'station7', scale: 0.5 },
+          { x: 200, y: height - 350, type: 'station8', scale: 0.5 },
+          { x: 420, y: height - 420, type: 'station9', scale: 0.5 },
+          { x: 640, y: height - 350, type: 'station10', scale: 0.6 },
+          { x: 860, y: height - 420, type: 'station11', scale: 0.5 },
+          { x: 1060, y: height - 350, type: 'station12', scale: 0.5 },
+          { x: 300, y: height - 540, type: 'station13', scale: 0.5 },
+          { x: 550, y: height - 600, type: 'station14', scale: 0.5 },
+          { x: 800, y: height - 540, type: 'station15', scale: 0.5 },
+          { x: 1000, y: height - 600, type: 'station2', scale: 0.5 },
+        ],
+        parts: [
+          { x: 120, y: height - 170 }, { x: 520, y: height - 200 },
+          { x: 920, y: height - 200 }, { x: 200, y: height - 400 },
+          { x: 640, y: height - 400 }, { x: 1060, y: height - 400 },
+          { x: 300, y: height - 590 }, { x: 550, y: height - 650 },
+          { x: 800, y: height - 590 }, { x: 1000, y: height - 650 },
+        ],
+        hazards: [
+          { x: 400, y: height - 280, vx: 60 },
+          { x: 800, y: height - 280, vx: -60 },
+          { x: 350, y: height - 480, vx: 55 },
+          { x: 700, y: height - 480, vx: -55 },
+        ],
+        enemies: [
+          { x: 420, y: height - 470, type: 'patrol', patrol: 100 },
+          { x: 860, y: height - 470, type: 'patrol', patrol: 80 },
+        ],
+        powerups: [
+          { x: 720, y: height - 280, type: 'shield' },
+          { x: 420, y: height - 470, type: 'speed' },
+          { x: 550, y: height - 650, type: 'jump' },
+        ],
+        exit: { x: 1150, y: 80 }
+      },
+      5: {
+        // Level 5 - Final boss level
+        platforms: [
+          { x: 150, y: height - 100, type: 'station2', scale: 0.5 },
+          { x: 350, y: height - 180, type: 'station3', scale: 0.5 },
+          { x: 200, y: height - 300, type: 'station4', scale: 0.5 },
+          { x: 450, y: height - 380, type: 'station5', scale: 0.6 },
+          { x: 700, y: height - 300, type: 'station6', scale: 0.5 },
+          { x: 900, y: height - 180, type: 'station7', scale: 0.5 },
+          { x: 1100, y: height - 100, type: 'station8', scale: 0.5 },
+          { x: 100, y: height - 450, type: 'station9', scale: 0.5 },
+          { x: 300, y: height - 530, type: 'station10', scale: 0.5 },
+          { x: 550, y: height - 580, type: 'station11', scale: 0.6 },
+          { x: 800, y: height - 530, type: 'station12', scale: 0.5 },
+          { x: 1050, y: height - 450, type: 'station13', scale: 0.5 },
+          { x: 600, y: height - 150, type: 'station14', scale: 0.9 }, // Boss arena
+        ],
+        parts: [
+          { x: 150, y: height - 150 }, { x: 350, y: height - 230 },
+          { x: 200, y: height - 350 }, { x: 700, y: height - 350 },
+          { x: 1100, y: height - 150 }, { x: 100, y: height - 500 },
+          { x: 300, y: height - 580 }, { x: 800, y: height - 580 },
+          { x: 1050, y: height - 500 }, { x: 550, y: height - 630 },
+        ],
+        hazards: [
+          { x: 280, y: height - 380, vx: 65 },
+          { x: 750, y: height - 380, vx: -65 },
+          { x: 400, y: height - 510, vx: 60 },
+          { x: 700, y: height - 510, vx: -60 },
+        ],
+        enemies: [
+          { x: 450, y: height - 430, type: 'patrol', patrol: 100 },
+          { x: 100, y: height - 500, type: 'stationary' },
+          { x: 1050, y: height - 500, type: 'stationary' },
+        ],
+        powerups: [
+          { x: 450, y: height - 430, type: 'shield' },
+          { x: 550, y: height - 630, type: 'shield' },
+          { x: 900, y: height - 230, type: 'speed' },
+          { x: 200, y: height - 350, type: 'jump' },
+        ],
+        boss: { x: 600, y: height - 220 },
+        exit: { x: 600, y: 60 }
+      },
+      6: {
+        // Level 6 - Vertical challenge
+        platforms: [
+          { x: 100, y: height - 100, type: 'station2', scale: 0.5 },
+          { x: 300, y: height - 180, type: 'station3', scale: 0.5 },
+          { x: 500, y: height - 260, type: 'station4', scale: 0.5 },
+          { x: 300, y: height - 340, type: 'station5', scale: 0.5 },
+          { x: 500, y: height - 420, type: 'station6', scale: 0.5 },
+          { x: 300, y: height - 500, type: 'station7', scale: 0.5 },
+          { x: 500, y: height - 580, type: 'station8', scale: 0.5 },
+          { x: 700, y: height - 150, type: 'station9', scale: 0.5 },
+          { x: 900, y: height - 230, type: 'station10', scale: 0.5 },
+          { x: 1100, y: height - 150, type: 'station11', scale: 0.5 },
+          { x: 900, y: height - 380, type: 'station12', scale: 0.5 },
+          { x: 1100, y: height - 460, type: 'station13', scale: 0.5 },
+          { x: 900, y: height - 540, type: 'station14', scale: 0.5 },
+        ],
+        parts: [
+          { x: 100, y: height - 150 }, { x: 500, y: height - 310 },
+          { x: 300, y: height - 390 }, { x: 500, y: height - 470 },
+          { x: 300, y: height - 550 }, { x: 500, y: height - 630 },
+          { x: 700, y: height - 200 }, { x: 1100, y: height - 200 },
+          { x: 900, y: height - 430 }, { x: 1100, y: height - 510 },
+        ],
+        hazards: [
+          { x: 400, y: height - 300, vx: 50 },
+          { x: 400, y: height - 460, vx: -50 },
+          { x: 800, y: height - 300, vx: 55 },
+          { x: 1000, y: height - 400, vx: -55 },
+        ],
+        enemies: [
+          { x: 300, y: height - 550, type: 'patrol', patrol: 80 },
+          { x: 900, y: height - 590, type: 'patrol', patrol: 100 },
+        ],
+        powerups: [
+          { x: 300, y: height - 230, type: 'jump' },
+          { x: 900, y: height - 280, type: 'shield' },
+        ],
+        exit: { x: 700, y: 80 }
+      },
+      7: {
+        // Level 7 - Wide open with many enemies
+        platforms: [
+          { x: 150, y: height - 120, type: 'station2', scale: 0.6 },
+          { x: 400, y: height - 120, type: 'station3', scale: 0.6 },
+          { x: 650, y: height - 120, type: 'station4', scale: 0.6 },
+          { x: 900, y: height - 120, type: 'station5', scale: 0.6 },
+          { x: 1100, y: height - 120, type: 'station6', scale: 0.6 },
+          { x: 200, y: height - 280, type: 'station7', scale: 0.5 },
+          { x: 450, y: height - 350, type: 'station8', scale: 0.5 },
+          { x: 700, y: height - 280, type: 'station9', scale: 0.5 },
+          { x: 950, y: height - 350, type: 'station10', scale: 0.5 },
+          { x: 300, y: height - 480, type: 'station11', scale: 0.5 },
+          { x: 600, y: height - 520, type: 'station12', scale: 0.6 },
+          { x: 900, y: height - 480, type: 'station13', scale: 0.5 },
+          { x: 600, y: height - 650, type: 'station14', scale: 0.5 },
+        ],
+        parts: [
+          { x: 150, y: height - 170 }, { x: 650, y: height - 170 },
+          { x: 1100, y: height - 170 }, { x: 200, y: height - 330 },
+          { x: 700, y: height - 330 }, { x: 300, y: height - 530 },
+          { x: 600, y: height - 570 }, { x: 900, y: height - 530 },
+          { x: 600, y: height - 700 },
+        ],
+        hazards: [
+          { x: 300, y: height - 200, vx: 70 },
+          { x: 800, y: height - 200, vx: -70 },
+          { x: 400, y: height - 420, vx: 65 },
+          { x: 750, y: height - 420, vx: -65 },
+        ],
+        enemies: [
+          { x: 450, y: height - 400, type: 'patrol', patrol: 120 },
+          { x: 950, y: height - 400, type: 'patrol', patrol: 100 },
+          { x: 600, y: height - 570, type: 'stationary' },
+        ],
+        powerups: [
+          { x: 450, y: height - 400, type: 'speed' },
+          { x: 600, y: height - 700, type: 'shield' },
+          { x: 950, y: height - 400, type: 'jump' },
+        ],
+        exit: { x: 600, y: 60 }
+      },
+      8: {
+        // Level 8 - Tight corridors
+        platforms: [
+          { x: 100, y: height - 100, type: 'station2', scale: 0.5 },
+          { x: 250, y: height - 180, type: 'station3', scale: 0.4 },
+          { x: 400, y: height - 100, type: 'station4', scale: 0.5 },
+          { x: 550, y: height - 180, type: 'station5', scale: 0.4 },
+          { x: 700, y: height - 100, type: 'station6', scale: 0.5 },
+          { x: 850, y: height - 180, type: 'station7', scale: 0.4 },
+          { x: 1000, y: height - 100, type: 'station8', scale: 0.5 },
+          { x: 1150, y: height - 180, type: 'station9', scale: 0.4 },
+          { x: 150, y: height - 320, type: 'station10', scale: 0.4 },
+          { x: 350, y: height - 400, type: 'station11', scale: 0.4 },
+          { x: 550, y: height - 320, type: 'station12', scale: 0.4 },
+          { x: 750, y: height - 400, type: 'station13', scale: 0.4 },
+          { x: 950, y: height - 320, type: 'station14', scale: 0.4 },
+          { x: 1100, y: height - 400, type: 'station15', scale: 0.4 },
+          { x: 300, y: height - 530, type: 'station2', scale: 0.5 },
+          { x: 600, y: height - 580, type: 'station3', scale: 0.5 },
+          { x: 900, y: height - 530, type: 'station4', scale: 0.5 },
+        ],
+        parts: [
+          { x: 250, y: height - 230 }, { x: 550, y: height - 230 },
+          { x: 850, y: height - 230 }, { x: 1150, y: height - 230 },
+          { x: 150, y: height - 370 }, { x: 550, y: height - 370 },
+          { x: 950, y: height - 370 }, { x: 300, y: height - 580 },
+          { x: 600, y: height - 630 }, { x: 900, y: height - 580 },
+        ],
+        hazards: [
+          { x: 320, y: height - 250, vx: 60 },
+          { x: 620, y: height - 250, vx: -60 },
+          { x: 920, y: height - 250, vx: 55 },
+          { x: 450, y: height - 460, vx: 50 },
+          { x: 850, y: height - 460, vx: -50 },
+        ],
+        enemies: [
+          { x: 350, y: height - 450, type: 'patrol', patrol: 80 },
+          { x: 750, y: height - 450, type: 'patrol', patrol: 80 },
+        ],
+        powerups: [
+          { x: 350, y: height - 450, type: 'shield' },
+          { x: 600, y: height - 630, type: 'speed' },
+        ],
+        exit: { x: 1150, y: 80 }
+      },
+      9: {
+        // Level 9 - Pre-boss gauntlet
+        platforms: [
+          { x: 100, y: height - 100, type: 'station2', scale: 0.5 },
+          { x: 300, y: height - 200, type: 'station3', scale: 0.5 },
+          { x: 150, y: height - 320, type: 'station4', scale: 0.5 },
+          { x: 400, y: height - 400, type: 'station5', scale: 0.5 },
+          { x: 200, y: height - 500, type: 'station6', scale: 0.5 },
+          { x: 450, y: height - 580, type: 'station7', scale: 0.5 },
+          { x: 650, y: height - 150, type: 'station8', scale: 0.5 },
+          { x: 850, y: height - 250, type: 'station9', scale: 0.5 },
+          { x: 1050, y: height - 150, type: 'station10', scale: 0.5 },
+          { x: 900, y: height - 400, type: 'station11', scale: 0.5 },
+          { x: 700, y: height - 500, type: 'station12', scale: 0.5 },
+          { x: 950, y: height - 580, type: 'station13', scale: 0.5 },
+          { x: 700, y: height - 680, type: 'station14', scale: 0.6 },
+        ],
+        parts: [
+          { x: 100, y: height - 150 }, { x: 300, y: height - 250 },
+          { x: 150, y: height - 370 }, { x: 400, y: height - 450 },
+          { x: 200, y: height - 550 }, { x: 450, y: height - 630 },
+          { x: 650, y: height - 200 }, { x: 1050, y: height - 200 },
+          { x: 900, y: height - 450 }, { x: 700, y: height - 550 },
+          { x: 950, y: height - 630 }, { x: 700, y: height - 730 },
+        ],
+        hazards: [
+          { x: 250, y: height - 360, vx: 70 },
+          { x: 350, y: height - 480, vx: -70 },
+          { x: 750, y: height - 320, vx: 65 },
+          { x: 850, y: height - 480, vx: -65 },
+          { x: 600, y: height - 620, vx: 60 },
+        ],
+        enemies: [
+          { x: 400, y: height - 450, type: 'patrol', patrol: 100 },
+          { x: 900, y: height - 450, type: 'patrol', patrol: 100 },
+          { x: 700, y: height - 550, type: 'stationary' },
+        ],
+        powerups: [
+          { x: 200, y: height - 550, type: 'shield' },
+          { x: 850, y: height - 300, type: 'shield' },
+          { x: 700, y: height - 730, type: 'jump' },
+          { x: 950, y: height - 630, type: 'speed' },
+        ],
+        exit: { x: 1150, y: 80 }
+      },
+      10: {
+        // Level 10 - Final boss
+        platforms: [
+          { x: 100, y: height - 100, type: 'station2', scale: 0.5 },
+          { x: 300, y: height - 180, type: 'station3', scale: 0.5 },
+          { x: 150, y: height - 300, type: 'station4', scale: 0.5 },
+          { x: 400, y: height - 380, type: 'station5', scale: 0.6 },
+          { x: 650, y: height - 300, type: 'station6', scale: 0.5 },
+          { x: 850, y: height - 180, type: 'station7', scale: 0.5 },
+          { x: 1100, y: height - 100, type: 'station8', scale: 0.5 },
+          { x: 100, y: height - 450, type: 'station9', scale: 0.5 },
+          { x: 300, y: height - 530, type: 'station10', scale: 0.5 },
+          { x: 550, y: height - 600, type: 'station11', scale: 0.6 },
+          { x: 800, y: height - 530, type: 'station12', scale: 0.5 },
+          { x: 1050, y: height - 450, type: 'station13', scale: 0.5 },
+          { x: 600, y: height - 150, type: 'station14', scale: 1.0 }, // Final boss arena
+        ],
+        parts: [
+          { x: 100, y: height - 150 }, { x: 300, y: height - 230 },
+          { x: 150, y: height - 350 }, { x: 650, y: height - 350 },
+          { x: 1100, y: height - 150 }, { x: 100, y: height - 500 },
+          { x: 300, y: height - 580 }, { x: 800, y: height - 580 },
+          { x: 1050, y: height - 500 }, { x: 550, y: height - 650 },
+        ],
+        hazards: [
+          { x: 250, y: height - 380, vx: 75 },
+          { x: 750, y: height - 380, vx: -75 },
+          { x: 400, y: height - 510, vx: 70 },
+          { x: 700, y: height - 510, vx: -70 },
+        ],
+        enemies: [
+          { x: 400, y: height - 430, type: 'patrol', patrol: 120 },
+          { x: 100, y: height - 500, type: 'stationary' },
+          { x: 1050, y: height - 500, type: 'stationary' },
+        ],
+        powerups: [
+          { x: 400, y: height - 430, type: 'shield' },
+          { x: 550, y: height - 650, type: 'shield' },
+          { x: 850, y: height - 230, type: 'speed' },
+          { x: 150, y: height - 350, type: 'jump' },
+          { x: 800, y: height - 580, type: 'shield' },
         ],
         boss: { x: 600, y: height - 220 },
         exit: { x: 600, y: 60 }
@@ -855,7 +1155,7 @@ export default class GameScene extends Phaser.Scene {
     const levelScore = 1000 + Math.max(0, 5000 - Math.floor(levelTime / 100));
 
     // Check if there are more levels
-    const maxLevel = 3;
+    const maxLevel = 10;
 
     if (this.currentLevel < maxLevel) {
       // Progress to next level
