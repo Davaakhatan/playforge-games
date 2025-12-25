@@ -17,7 +17,9 @@ export default class GameScene extends Phaser.Scene {
     this.isProcessing = false;
     this.gameOver = false;
     this.combo = 0;
+    this.maxCombo = 0;
     this.lastMoveHadMerge = false;
+    this.totalMerges = 0;
 
     // Timed mode
     this.timeRemaining = 0;
@@ -33,6 +35,37 @@ export default class GameScene extends Phaser.Scene {
     this.isTwoPlayer = this.gameMode === CONFIG.MODES.TWO_PLAYER;
     this.player1Score = 0;
     this.player2Score = 0;
+
+    // Power-ups (earned through gameplay)
+    this.powerUps = {
+      bomb: 1,      // Start with 1 bomb
+      shuffle: 1,   // Start with 1 shuffle
+      upgrade: 0    // Earned by reaching milestones
+    };
+
+    // Achievements tracking
+    this.achievements = this.loadAchievements();
+    this.newAchievements = [];
+  }
+
+  loadAchievements() {
+    const saved = localStorage.getItem('hexMergeAchievements');
+    return saved ? JSON.parse(saved) : {
+      firstMerge: false,
+      reach5: false,
+      reach10: false,
+      reach15: false,
+      score1000: false,
+      score5000: false,
+      score10000: false,
+      combo5: false,
+      combo10: false,
+      merges100: false
+    };
+  }
+
+  saveAchievements() {
+    localStorage.setItem('hexMergeAchievements', JSON.stringify(this.achievements));
   }
 
   create() {
@@ -155,8 +188,13 @@ export default class GameScene extends Phaser.Scene {
       }).setOrigin(0.5);
     }
 
-    // Direction hints
-    this.createDirectionHints();
+    // Direction hints (only on desktop)
+    if (!this.isMobile()) {
+      this.createDirectionHints();
+    }
+
+    // Power-up buttons
+    this.createPowerUpButtons();
 
     // Back button
     this.createBackButton();
@@ -166,6 +204,192 @@ export default class GameScene extends Phaser.Scene {
 
     // Mute button
     this.createMuteButton();
+
+    // Mobile swipe hint
+    if (this.isMobile()) {
+      this.createMobileHint();
+    }
+  }
+
+  isMobile() {
+    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
+      || this.cameras.main.width < 600;
+  }
+
+  createMobileHint() {
+    const { width, height } = this.cameras.main;
+    const hint = this.add.text(width / 2, height - 30, '👆 Swipe to move tiles', {
+      fontSize: '16px',
+      fontFamily: 'Arial, sans-serif',
+      color: '#666666'
+    }).setOrigin(0.5);
+
+    // Fade out after 3 seconds
+    this.time.delayedCall(3000, () => {
+      this.tweens.add({
+        targets: hint,
+        alpha: 0,
+        duration: 500,
+        onComplete: () => hint.destroy()
+      });
+    });
+  }
+
+  createPowerUpButtons() {
+    const { width, height } = this.cameras.main;
+    const buttonSize = this.isMobile() ? 60 : 50;
+    const startY = this.isMobile() ? height - 100 : height - 120;
+    const centerX = width / 2;
+
+    // Power-up button container
+    this.powerUpContainer = this.add.container(centerX, startY);
+
+    // Bomb button
+    this.bombBtn = this.createPowerUpButton(-70, 0, '💣', 'bomb', buttonSize, () => this.useBomb());
+
+    // Shuffle button
+    this.shuffleBtn = this.createPowerUpButton(0, 0, '🔀', 'shuffle', buttonSize, () => this.useShuffle());
+
+    // Upgrade button
+    this.upgradeBtn = this.createPowerUpButton(70, 0, '⬆️', 'upgrade', buttonSize, () => this.useUpgrade());
+
+    this.updatePowerUpButtons();
+  }
+
+  createPowerUpButton(x, y, emoji, type, size, callback) {
+    const bg = this.add.circle(x, y, size / 2, 0x333333, 0.8);
+    bg.setStrokeStyle(2, 0x666666);
+    bg.setInteractive({ useHandCursor: true });
+
+    const icon = this.add.text(x, y - 5, emoji, {
+      fontSize: `${size * 0.5}px`
+    }).setOrigin(0.5);
+
+    const count = this.add.text(x, y + 15, `${this.powerUps[type]}`, {
+      fontSize: '14px',
+      fontFamily: 'Arial, sans-serif',
+      color: '#ffffff',
+      fontStyle: 'bold'
+    }).setOrigin(0.5);
+
+    this.powerUpContainer.add([bg, icon, count]);
+
+    bg.on('pointerover', () => {
+      if (this.powerUps[type] > 0) {
+        bg.setFillStyle(0x555555);
+        this.tweens.add({ targets: [bg, icon], scale: 1.1, duration: 100 });
+        soundManager.playHover();
+      }
+    });
+
+    bg.on('pointerout', () => {
+      bg.setFillStyle(0x333333);
+      this.tweens.add({ targets: [bg, icon], scale: 1, duration: 100 });
+    });
+
+    bg.on('pointerdown', () => {
+      if (this.powerUps[type] > 0 && !this.isProcessing && !this.gameOver) {
+        soundManager.playClick();
+        callback();
+      }
+    });
+
+    return { bg, icon, count, type };
+  }
+
+  updatePowerUpButtons() {
+    [this.bombBtn, this.shuffleBtn, this.upgradeBtn].forEach(btn => {
+      const count = this.powerUps[btn.type];
+      btn.count.setText(`${count}`);
+      btn.bg.setAlpha(count > 0 ? 1 : 0.4);
+      btn.icon.setAlpha(count > 0 ? 1 : 0.4);
+    });
+  }
+
+  async useBomb() {
+    if (this.powerUps.bomb <= 0 || this.isProcessing) return;
+
+    this.powerUps.bomb--;
+    this.updatePowerUpButtons();
+    this.isProcessing = true;
+
+    const grid = this.isTwoPlayer ? this.grid1 : this.grid;
+    const tiles = grid.getAllTiles();
+
+    if (tiles.length > 0) {
+      // Find lowest level tile to remove
+      tiles.sort((a, b) => a.level - b.level);
+      const tileToRemove = tiles[0];
+
+      // Explosion effect
+      this.cameras.main.shake(200, 0.01);
+      this.flashOverlay.setFillStyle(0xff4400, 0.4);
+      this.tweens.add({ targets: this.flashOverlay, alpha: 0, duration: 300 });
+
+      // Create explosion particles
+      for (let i = 0; i < 15; i++) {
+        const angle = (Math.PI * 2 / 15) * i;
+        const particle = this.add.circle(
+          tileToRemove.x, tileToRemove.y,
+          5, 0xff4400
+        );
+        this.tweens.add({
+          targets: particle,
+          x: tileToRemove.x + Math.cos(angle) * 60,
+          y: tileToRemove.y + Math.sin(angle) * 60,
+          alpha: 0,
+          scale: 0,
+          duration: 400,
+          onComplete: () => particle.destroy()
+        });
+      }
+
+      await grid.removeTileObject(tileToRemove);
+      soundManager.playMerge(3, 1);
+    }
+
+    this.isProcessing = false;
+  }
+
+  async useShuffle() {
+    if (this.powerUps.shuffle <= 0 || this.isProcessing) return;
+
+    this.powerUps.shuffle--;
+    this.updatePowerUpButtons();
+    this.isProcessing = true;
+
+    const grid = this.isTwoPlayer ? this.grid1 : this.grid;
+
+    // Shuffle effect
+    this.cameras.main.shake(150, 0.005);
+
+    await grid.shuffleTiles();
+    soundManager.playSlide();
+
+    this.isProcessing = false;
+  }
+
+  async useUpgrade() {
+    if (this.powerUps.upgrade <= 0 || this.isProcessing) return;
+
+    this.powerUps.upgrade--;
+    this.updatePowerUpButtons();
+    this.isProcessing = true;
+
+    const grid = this.isTwoPlayer ? this.grid1 : this.grid;
+    const tiles = grid.getAllTiles();
+
+    if (tiles.length > 0) {
+      // Upgrade random tile
+      const tile = tiles[Math.floor(Math.random() * tiles.length)];
+      await tile.levelUp();
+
+      soundManager.playLevelUp(tile.level);
+      this.score += tile.level * 50;
+      this.updateUI(true);
+    }
+
+    this.isProcessing = false;
   }
 
   createDirectionHints() {
@@ -367,6 +591,12 @@ export default class GameScene extends Phaser.Scene {
           this.combo = 1;
         }
         this.lastMoveHadMerge = true;
+        this.totalMerges += result.merges;
+
+        // Track max combo
+        if (this.combo > this.maxCombo) {
+          this.maxCombo = this.combo;
+        }
 
         // Calculate score with combo multiplier
         const comboMultiplier = 1 + (this.combo - 1) * 0.5;
@@ -400,13 +630,26 @@ export default class GameScene extends Phaser.Scene {
       if (gridHighest > this.highestLevel) {
         this.highestLevel = gridHighest;
         this.celebrateLevelUp(gridHighest);
+
+        // Reward power-ups for reaching milestones
+        if (gridHighest === 5) {
+          this.awardPowerUp('bomb', 'Reached Level 5!');
+        } else if (gridHighest === 8) {
+          this.awardPowerUp('shuffle', 'Reached Level 8!');
+        } else if (gridHighest === 10) {
+          this.awardPowerUp('upgrade', 'Reached Level 10!');
+        } else if (gridHighest >= 12 && gridHighest % 2 === 0) {
+          // Award random power-up every 2 levels after 12
+          const types = ['bomb', 'shuffle', 'upgrade'];
+          this.awardPowerUp(types[Math.floor(Math.random() * 3)], `Reached Level ${gridHighest}!`);
+        }
       }
 
       this.moveCount++;
 
       // Spawn new tile
       await new Promise(resolve => setTimeout(resolve, CONFIG.SPAWN_DELAY));
-      const newTile = grid.spawnRandomTile();
+      grid.spawnRandomTile();
       soundManager.playSpawn();
 
       // Enable undo
@@ -415,6 +658,9 @@ export default class GameScene extends Phaser.Scene {
 
       // Update UI with animation
       this.updateUI(true);
+
+      // Check achievements
+      this.checkAchievements();
 
       // Check for near game over (warning)
       const emptyCount = grid.getEmptyPositions().length;
@@ -430,6 +676,155 @@ export default class GameScene extends Phaser.Scene {
     }
 
     this.isProcessing = false;
+  }
+
+  awardPowerUp(type, reason) {
+    this.powerUps[type]++;
+    this.updatePowerUpButtons();
+
+    // Show notification
+    const { width } = this.cameras.main;
+    const icons = { bomb: '💣', shuffle: '🔀', upgrade: '⬆️' };
+
+    const notification = this.add.text(width / 2, 120, `+1 ${icons[type]} ${reason}`, {
+      fontSize: '20px',
+      fontFamily: 'Arial, sans-serif',
+      color: '#44ff44',
+      fontStyle: 'bold',
+      stroke: '#000000',
+      strokeThickness: 3
+    }).setOrigin(0.5).setScale(0);
+
+    this.tweens.add({
+      targets: notification,
+      scale: 1,
+      duration: 200,
+      ease: 'Back.easeOut'
+    });
+
+    this.tweens.add({
+      targets: notification,
+      alpha: 0,
+      y: 80,
+      delay: 1500,
+      duration: 500,
+      onComplete: () => notification.destroy()
+    });
+
+    soundManager.playClick();
+  }
+
+  checkAchievements() {
+    const newUnlocks = [];
+
+    // First merge
+    if (!this.achievements.firstMerge && this.totalMerges >= 1) {
+      this.achievements.firstMerge = true;
+      newUnlocks.push({ name: 'First Merge!', icon: '🎯' });
+    }
+
+    // Level achievements
+    if (!this.achievements.reach5 && this.highestLevel >= 5) {
+      this.achievements.reach5 = true;
+      newUnlocks.push({ name: 'Grasslands', icon: '🌿' });
+    }
+    if (!this.achievements.reach10 && this.highestLevel >= 10) {
+      this.achievements.reach10 = true;
+      newUnlocks.push({ name: 'Volcano Master', icon: '🌋' });
+    }
+    if (!this.achievements.reach15 && this.highestLevel >= 15) {
+      this.achievements.reach15 = true;
+      newUnlocks.push({ name: 'Celestial Being', icon: '✨' });
+    }
+
+    // Score achievements
+    if (!this.achievements.score1000 && this.score >= 1000) {
+      this.achievements.score1000 = true;
+      newUnlocks.push({ name: '1K Club', icon: '💰' });
+    }
+    if (!this.achievements.score5000 && this.score >= 5000) {
+      this.achievements.score5000 = true;
+      newUnlocks.push({ name: 'High Roller', icon: '💎' });
+    }
+    if (!this.achievements.score10000 && this.score >= 10000) {
+      this.achievements.score10000 = true;
+      newUnlocks.push({ name: 'Score Legend', icon: '👑' });
+    }
+
+    // Combo achievements
+    if (!this.achievements.combo5 && this.maxCombo >= 5) {
+      this.achievements.combo5 = true;
+      newUnlocks.push({ name: 'Combo King', icon: '🔥' });
+    }
+    if (!this.achievements.combo10 && this.maxCombo >= 10) {
+      this.achievements.combo10 = true;
+      newUnlocks.push({ name: 'Unstoppable', icon: '⚡' });
+    }
+
+    // Merge count
+    if (!this.achievements.merges100 && this.totalMerges >= 100) {
+      this.achievements.merges100 = true;
+      newUnlocks.push({ name: 'Merge Master', icon: '🏆' });
+    }
+
+    // Show new achievements
+    newUnlocks.forEach((achievement, index) => {
+      this.time.delayedCall(index * 800, () => {
+        this.showAchievementUnlock(achievement);
+      });
+    });
+
+    // Save if there were new unlocks
+    if (newUnlocks.length > 0) {
+      this.saveAchievements();
+    }
+  }
+
+  showAchievementUnlock(achievement) {
+    const { width, height } = this.cameras.main;
+
+    // Background
+    const bg = this.add.rectangle(width / 2, 160, 280, 50, 0x333333, 0.9);
+    bg.setStrokeStyle(2, 0xffdd44);
+    bg.setScale(0);
+
+    // Text
+    const text = this.add.text(width / 2, 160, `${achievement.icon} ${achievement.name}`, {
+      fontSize: '18px',
+      fontFamily: 'Arial, sans-serif',
+      color: '#ffdd44',
+      fontStyle: 'bold'
+    }).setOrigin(0.5).setAlpha(0);
+
+    // Animate in
+    this.tweens.add({
+      targets: bg,
+      scale: 1,
+      duration: 300,
+      ease: 'Back.easeOut'
+    });
+
+    this.tweens.add({
+      targets: text,
+      alpha: 1,
+      duration: 300,
+      delay: 100
+    });
+
+    // Animate out
+    this.tweens.add({
+      targets: [bg, text],
+      alpha: 0,
+      y: 120,
+      delay: 2000,
+      duration: 500,
+      onComplete: () => {
+        bg.destroy();
+        text.destroy();
+      }
+    });
+
+    soundManager.playLevelUp(5);
   }
 
   // === VISUAL EFFECTS ===

@@ -360,4 +360,55 @@ export default class HexGrid {
       this.addTile(q, r, level, false);
     }
   }
+
+  /**
+   * Get all tiles as array
+   */
+  getAllTiles() {
+    return Array.from(this.tiles.values());
+  }
+
+  /**
+   * Remove a specific tile object
+   */
+  async removeTileObject(tile) {
+    if (!tile) return;
+
+    const key = hexKey(tile.hexQ, tile.hexR);
+    this.tiles.delete(key);
+    await tile.destroyAnimated();
+  }
+
+  /**
+   * Shuffle all tiles to random positions
+   */
+  async shuffleTiles() {
+    const allTiles = this.getAllTiles();
+    if (allTiles.length === 0) return;
+
+    // Get all occupied positions
+    const positions = allTiles.map(t => ({ q: t.hexQ, r: t.hexR }));
+
+    // Shuffle positions
+    for (let i = positions.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [positions[i], positions[j]] = [positions[j], positions[i]];
+    }
+
+    // Clear tiles map
+    this.tiles.clear();
+
+    // Move tiles to new positions with animation
+    const movePromises = [];
+    allTiles.forEach((tile, index) => {
+      const newPos = positions[index];
+      tile.setHexPosition(newPos.q, newPos.r);
+      this.tiles.set(hexKey(newPos.q, newPos.r), tile);
+
+      const pixelPos = this.getPixelPosition(newPos.q, newPos.r);
+      movePromises.push(tile.moveTo(pixelPos.x, pixelPos.y, 200));
+    });
+
+    await Promise.all(movePromises);
+  }
 }
