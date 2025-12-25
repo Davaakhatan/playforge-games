@@ -1,0 +1,27 @@
+{
+  "name": "hex-merge",
+  "version": "1.0.0",
+  "description": "A 2048-style merge game on a hexagonal grid with terrain evolution",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "keywords": [
+    "game",
+    "phaser",
+    "hexagon",
+    "merge",
+    "2048",
+    "puzzle"
+  ],
+  "author": "Playforge",
+  "license": "MIT",
+  "devDependencies": {
+    "vite": "^5.4.0"
+  },
+  "dependencies": {
+    "phaser": "^3.80.1"
+  }
+}
