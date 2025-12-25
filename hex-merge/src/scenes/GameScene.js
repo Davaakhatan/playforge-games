@@ -540,7 +540,8 @@ export default class GameScene extends Phaser.Scene {
       const distance = Math.sqrt(dx * dx + dy * dy);
 
       if (distance >= minSwipeDistance) {
-        const angle = Math.atan2(dy, dx);
+        // Negate dy because screen Y is inverted (increases downward)
+        const angle = Math.atan2(-dy, dx);
         const direction = angleToDirection(angle);
         this.handleMove(direction);
       }
