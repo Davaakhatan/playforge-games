@@ -38,6 +38,19 @@ export const CONFIG = {
   // Spawn probabilities (higher levels spawn less frequently)
   SPAWN_WEIGHTS: [70, 25, 5], // Level 1: 70%, Level 2: 25%, Level 3: 5%
 
+  // Special tile spawn rates (percentage chance per spawn)
+  SPECIAL_TILE_RATES: {
+    WILD: 3,        // 3% chance to spawn a wild tile
+    MULTIPLIER: 5   // 5% chance to spawn a multiplier tile
+  },
+
+  // Special tile types
+  SPECIAL_TILES: {
+    WILD: 'wild',           // Merges with any adjacent tile
+    MULTIPLIER_2X: '2x',    // 2x score when merged
+    MULTIPLIER_3X: '3x'     // 3x score when merged
+  },
+
   // Game modes
   MODES: {
     ENDLESS: 'endless',

@@ -23,7 +23,7 @@ const DECORATIONS = {
  * Represents a single tile on the hex grid with decorations
  */
 export default class Tile extends Phaser.GameObjects.Container {
-  constructor(scene, x, y, level = 1) {
+  constructor(scene, x, y, level = 1, specialType = null) {
     super(scene, x, y);
 
     this.scene = scene;
@@ -35,6 +35,11 @@ export default class Tile extends Phaser.GameObjects.Container {
     this.decoration = null;
     this.glowEffect = null;
     this.decorationTween = null;
+
+    // Special tile properties
+    this.specialType = specialType; // 'wild', '2x', '3x', or null
+    this.specialBadge = null;
+    this.wildShimmer = null;
 
     // Create tile sprite
     this.createTileGraphics();
@@ -78,8 +83,105 @@ export default class Tile extends Phaser.GameObjects.Container {
     }).setOrigin(0.5);
     this.add(this.levelText);
 
+    // Add special tile effects
+    if (this.specialType) {
+      this.createSpecialEffects();
+    }
+
     // Set initial scale for spawn animation
     this.setScale(0);
+  }
+
+  createSpecialEffects() {
+    if (this.specialType === 'wild') {
+      // Wild tile: Rainbow shimmer effect
+      this.wildShimmer = this.scene.add.circle(0, 0, 35, 0xffffff, 0.3);
+      this.add(this.wildShimmer);
+      this.sendToBack(this.wildShimmer);
+
+      // Rainbow color cycling
+      this.wildTween = this.scene.tweens.addCounter({
+        from: 0,
+        to: 360,
+        duration: 1500,
+        repeat: -1,
+        onUpdate: (tween) => {
+          const hue = tween.getValue();
+          const color = Phaser.Display.Color.HSLToColor(hue / 360, 1, 0.6);
+          this.wildShimmer.setFillStyle(color.color, 0.4);
+          this.tileSprite.setTint(color.color);
+        }
+      });
+
+      // Pulsing animation
+      this.scene.tweens.add({
+        targets: this.wildShimmer,
+        scale: 1.3,
+        alpha: 0.2,
+        duration: 800,
+        ease: 'Sine.easeInOut',
+        yoyo: true,
+        repeat: -1
+      });
+
+      // Wild badge
+      this.specialBadge = this.scene.add.text(0, -25, '★', {
+        fontSize: '20px',
+        color: '#ffffff',
+        stroke: '#000000',
+        strokeThickness: 3
+      }).setOrigin(0.5);
+      this.add(this.specialBadge);
+
+      // Rotate star
+      this.scene.tweens.add({
+        targets: this.specialBadge,
+        angle: 360,
+        duration: 3000,
+        repeat: -1,
+        ease: 'Linear'
+      });
+
+    } else if (this.specialType === '2x' || this.specialType === '3x') {
+      // Multiplier tile: Badge with multiplier value
+      const multiplierColor = this.specialType === '3x' ? 0xffdd00 : 0x44ff44;
+
+      // Glow behind badge
+      const badgeGlow = this.scene.add.circle(15, -20, 15, multiplierColor, 0.5);
+      this.add(badgeGlow);
+
+      this.scene.tweens.add({
+        targets: badgeGlow,
+        scale: 1.3,
+        alpha: 0.2,
+        duration: 600,
+        yoyo: true,
+        repeat: -1
+      });
+
+      // Badge background
+      const badgeBg = this.scene.add.circle(15, -20, 12, multiplierColor, 1);
+      this.add(badgeBg);
+
+      // Badge text
+      this.specialBadge = this.scene.add.text(15, -20, this.specialType, {
+        fontSize: '12px',
+        fontFamily: 'Arial, sans-serif',
+        color: '#000000',
+        fontStyle: 'bold'
+      }).setOrigin(0.5);
+      this.add(this.specialBadge);
+
+      // Bounce animation for badge
+      this.scene.tweens.add({
+        targets: [badgeBg, this.specialBadge, badgeGlow],
+        y: '-=3',
+        duration: 400,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut'
+      });
+    }
   }
 
   createGlowEffect(color) {
@@ -458,6 +560,9 @@ export default class Tile extends Phaser.GameObjects.Container {
       }
       if (this.rainbowTween) {
         this.rainbowTween.stop();
+      }
+      if (this.wildTween) {
+        this.wildTween.stop();
       }
 
       this.scene.tweens.add({

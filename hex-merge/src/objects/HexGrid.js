@@ -86,12 +86,12 @@ export default class HexGrid {
   /**
    * Add a tile at position
    */
-  addTile(q, r, level = 1, animate = true) {
+  addTile(q, r, level = 1, animate = true, specialType = null) {
     if (!this.isValidHex(q, r)) return null;
     if (!this.isEmpty(q, r)) return null;
 
     const pos = this.getPixelPosition(q, r);
-    const tile = new Tile(this.scene, pos.x, pos.y, level);
+    const tile = new Tile(this.scene, pos.x, pos.y, level, specialType);
     tile.setHexPosition(q, r);
 
     this.tiles.set(hexKey(q, r), tile);
@@ -170,7 +170,19 @@ export default class HexGrid {
       }
     }
 
-    return this.addTile(pos.q, pos.r, level);
+    // Check for special tile spawn
+    let specialType = null;
+    const specialRoll = Math.random() * 100;
+
+    if (specialRoll < CONFIG.SPECIAL_TILE_RATES.WILD) {
+      // Spawn wild tile
+      specialType = CONFIG.SPECIAL_TILES.WILD;
+    } else if (specialRoll < CONFIG.SPECIAL_TILE_RATES.WILD + CONFIG.SPECIAL_TILE_RATES.MULTIPLIER) {
+      // Spawn multiplier tile (60% chance for 2x, 40% for 3x)
+      specialType = Math.random() < 0.6 ? CONFIG.SPECIAL_TILES.MULTIPLIER_2X : CONFIG.SPECIAL_TILES.MULTIPLIER_3X;
+    }
+
+    return this.addTile(pos.q, pos.r, level, true, specialType);
   }
 
   /**
@@ -232,9 +244,25 @@ export default class HexGrid {
         const prevPos = processedPositions[prevIdx];
         const prevTile = this.getTile(prevPos.q, prevPos.r);
 
-        if (prevTile && prevTile.level === tile.level && !prevTile.justMerged) {
+        // Can merge if:
+        // 1. Same level and neither just merged, OR
+        // 2. One of them is a wild tile
+        const isWild = tile.specialType === 'wild' || (prevTile && prevTile.specialType === 'wild');
+        const canMerge = prevTile && !prevTile.justMerged && (prevTile.level === tile.level || isWild);
+
+        if (canMerge) {
           // Merge with previous tile
           targetHex = prevPos;
+
+          // Calculate score multiplier from special tiles
+          let scoreMultiplier = 1;
+          if (tile.specialType === '2x' || prevTile.specialType === '2x') scoreMultiplier *= 2;
+          if (tile.specialType === '3x' || prevTile.specialType === '3x') scoreMultiplier *= 3;
+          // Both have multipliers? Stack them!
+          if ((tile.specialType === '2x' || tile.specialType === '3x') &&
+              (prevTile.specialType === '2x' || prevTile.specialType === '3x')) {
+            // Already stacked above
+          }
 
           // Remove from old position
           this.tiles.delete(hexKey(hex.q, hex.r));
@@ -243,15 +271,25 @@ export default class HexGrid {
           const targetPos = this.getPixelPosition(targetHex.q, targetHex.r);
           await tile.moveTo(targetPos.x, targetPos.y);
 
+          // For wild merges, take the higher level
+          if (isWild) {
+            const higherLevel = Math.max(tile.level, prevTile.level);
+            prevTile._level = higherLevel;
+            prevTile.updateGraphics();
+          }
+
           // Level up the target tile
           await prevTile.levelUp();
           prevTile.justMerged = true;
+
+          // Clear special type after merge (special effect is consumed)
+          prevTile.specialType = null;
 
           // Destroy the moving tile
           tile.destroy();
 
           merges++;
-          score += CONFIG.SCORE_PER_MERGE * Math.pow(2, prevTile.level - 1);
+          score += Math.floor(CONFIG.SCORE_PER_MERGE * Math.pow(2, prevTile.level - 1) * scoreMultiplier);
           moved = true;
 
           continue;
@@ -346,7 +384,7 @@ export default class HexGrid {
     const state = [];
     for (const [key, tile] of this.tiles) {
       const { q, r } = parseHexKey(key);
-      state.push({ q, r, level: tile.level });
+      state.push({ q, r, level: tile.level, specialType: tile.specialType });
     }
     return state;
   }
@@ -356,8 +394,8 @@ export default class HexGrid {
    */
   restore(state) {
     this.clear();
-    for (const { q, r, level } of state) {
-      this.addTile(q, r, level, false);
+    for (const { q, r, level, specialType } of state) {
+      this.addTile(q, r, level, false, specialType || null);
     }
   }
 
