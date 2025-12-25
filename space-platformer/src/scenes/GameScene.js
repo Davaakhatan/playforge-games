@@ -264,7 +264,7 @@ export default class GameScene extends Phaser.Scene {
         ],
         powerups: [
           { x: 1100, y: height - 230, type: 'shield' },
-          { x: 450, y: height - 500, type: 'jump' }
+          { x: 200, y: height - 430, type: 'jump' }
         ],
         exit: { x: 1100, y: 80 }
       },
@@ -299,7 +299,7 @@ export default class GameScene extends Phaser.Scene {
           { x: 500, y: height - 400, type: 'patrol', patrol: 100 },
         ],
         powerups: [
-          { x: 500, y: height - 400, type: 'shield' },
+          { x: 750, y: height - 330, type: 'shield' },
           { x: 600, y: height - 600, type: 'speed' },
           { x: 1050, y: height - 470, type: 'jump' },
         ],
@@ -343,7 +343,7 @@ export default class GameScene extends Phaser.Scene {
         ],
         powerups: [
           { x: 720, y: height - 280, type: 'shield' },
-          { x: 420, y: height - 470, type: 'speed' },
+          { x: 640, y: height - 400, type: 'speed' },
           { x: 550, y: height - 650, type: 'jump' },
         ],
         exit: { x: 1150, y: 80 }
@@ -384,7 +384,7 @@ export default class GameScene extends Phaser.Scene {
           { x: 1050, y: height - 500, type: 'stationary' },
         ],
         powerups: [
-          { x: 450, y: height - 430, type: 'shield' },
+          { x: 700, y: height - 350, type: 'shield' },
           { x: 550, y: height - 630, type: 'shield' },
           { x: 900, y: height - 230, type: 'speed' },
           { x: 200, y: height - 350, type: 'jump' },
@@ -468,9 +468,9 @@ export default class GameScene extends Phaser.Scene {
           { x: 600, y: height - 570, type: 'stationary' },
         ],
         powerups: [
-          { x: 450, y: height - 400, type: 'speed' },
+          { x: 300, y: height - 530, type: 'speed' },
           { x: 600, y: height - 700, type: 'shield' },
-          { x: 950, y: height - 400, type: 'jump' },
+          { x: 900, y: height - 530, type: 'jump' },
         ],
         exit: { x: 600, y: 60 }
       },
@@ -600,7 +600,7 @@ export default class GameScene extends Phaser.Scene {
           { x: 1050, y: height - 500, type: 'stationary' },
         ],
         powerups: [
-          { x: 400, y: height - 430, type: 'shield' },
+          { x: 650, y: height - 350, type: 'shield' },
           { x: 550, y: height - 650, type: 'shield' },
           { x: 850, y: height - 230, type: 'speed' },
           { x: 150, y: height - 350, type: 'jump' },
