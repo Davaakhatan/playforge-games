@@ -3,13 +3,20 @@ import { CONFIG, getTileConfig } from '../config/gameConfig.js';
 
 // Decoration mappings for each level
 const DECORATIONS = {
-  3: { asset: 'bushGrass', scale: 0.4, offsetY: -8 },
-  4: { asset: 'treeGreen_low', scale: 0.35, offsetY: -15 },
-  5: { asset: 'treeAutumn_mid', scale: 0.35, offsetY: -18 },
+  3: { asset: 'bushSand', scale: 0.4, offsetY: -8 },
+  4: { asset: 'bushGrass', scale: 0.4, offsetY: -8 },
+  5: { asset: 'treeAutumn_low', scale: 0.35, offsetY: -15 },
   6: { asset: 'rockSnow_1', scale: 0.35, offsetY: -5 },
-  7: { asset: 'flowerBlue', scale: 0.5, offsetY: -5, glow: true },
-  8: { asset: 'waveWater', scale: 0.4, offsetY: 0, animate: true },
-  9: { asset: 'waveLava', scale: 0.4, offsetY: 0, animate: true, glow: true },
+  7: { asset: 'rockStone', scale: 0.35, offsetY: -8 },
+  8: { asset: 'flowerBlue', scale: 0.5, offsetY: -5, glow: true },
+  9: { asset: 'waveWater', scale: 0.4, offsetY: 0, animate: true },
+  10: { asset: 'waveLava', scale: 0.4, offsetY: 0, animate: true, glow: true },
+  // Evolved levels with special decorations
+  11: { asset: 'pineBlue_mid', scale: 0.35, offsetY: -18, glow: true, pulse: true },
+  12: { asset: 'treeGreen_high', scale: 0.35, offsetY: -22, glow: true, sparkle: true },
+  13: { asset: 'flowerBlue', scale: 0.6, offsetY: -5, glow: true, rotate: true },
+  14: { asset: 'waveLava', scale: 0.5, offsetY: 0, animate: true, glow: true, intense: true },
+  15: { asset: 'flowerYellow', scale: 0.6, offsetY: -5, glow: true, rainbow: true, sparkle: true },
 };
 
 /**
@@ -47,8 +54,8 @@ export default class Tile extends Phaser.GameObjects.Container {
   createTileGraphics() {
     const config = getTileConfig(this._level);
 
-    // Glow effect (behind tile for high levels)
-    if (this._level >= 7) {
+    // Glow effect (behind tile for high levels - level 8+ gets glow)
+    if (this._level >= 8) {
       this.createGlowEffect(config.color);
     }
 
@@ -76,25 +83,66 @@ export default class Tile extends Phaser.GameObjects.Container {
   }
 
   createGlowEffect(color) {
+    const config = getTileConfig(this._level);
+    const isEvolved = config.evolved;
+    const isRainbow = config.rainbow;
+
+    // Evolved levels get bigger, more intense glow
+    const glowSize = isEvolved ? 45 : 35;
+    const glowAlpha = isEvolved ? 0.5 : 0.3;
+
     // Create pulsing glow circle behind the tile
-    this.glowEffect = this.scene.add.circle(0, 0, 35, color, 0.3);
+    this.glowEffect = this.scene.add.circle(0, 0, glowSize, color, glowAlpha);
     this.add(this.glowEffect);
     this.sendToBack(this.glowEffect);
 
-    // Pulsing animation
+    // Rainbow effect for celestial level
+    if (isRainbow) {
+      this.rainbowTween = this.scene.tweens.addCounter({
+        from: 0,
+        to: 360,
+        duration: 2000,
+        repeat: -1,
+        onUpdate: (tween) => {
+          const hue = tween.getValue();
+          const color = Phaser.Display.Color.HSLToColor(hue / 360, 1, 0.5);
+          this.glowEffect.setFillStyle(color.color, glowAlpha);
+          this.tileSprite.setTint(color.color);
+        }
+      });
+    }
+
+    // Pulsing animation - faster and more intense for evolved
     this.scene.tweens.add({
       targets: this.glowEffect,
-      scale: 1.3,
-      alpha: 0.1,
-      duration: 1000,
+      scale: isEvolved ? 1.5 : 1.3,
+      alpha: isEvolved ? 0.2 : 0.1,
+      duration: isEvolved ? 600 : 1000,
       ease: 'Sine.easeInOut',
       yoyo: true,
       repeat: -1
     });
+
+    // Add outer ring for evolved levels
+    if (isEvolved) {
+      this.outerRing = this.scene.add.circle(0, 0, 50, color, 0);
+      this.outerRing.setStrokeStyle(2, color, 0.5);
+      this.add(this.outerRing);
+      this.sendToBack(this.outerRing);
+
+      this.scene.tweens.add({
+        targets: this.outerRing,
+        scale: 1.3,
+        alpha: 0,
+        duration: 1500,
+        ease: 'Power2',
+        repeat: -1
+      });
+    }
   }
 
   updateDecoration() {
-    // Remove old decoration
+    // Remove old decoration and effects
     if (this.decoration) {
       if (this.decorationTween) {
         this.decorationTween.stop();
@@ -102,29 +150,100 @@ export default class Tile extends Phaser.GameObjects.Container {
       this.decoration.destroy();
       this.decoration = null;
     }
+    if (this.sparkleTimer) {
+      this.sparkleTimer.remove();
+      this.sparkleTimer = null;
+    }
 
-    // Add new decoration based on level
-    const decConfig = DECORATIONS[this._level];
+    // Get decoration config - use highest defined level for levels beyond 15
+    const decLevel = Math.min(this._level, 15);
+    const decConfig = DECORATIONS[decLevel];
+    const tileConfig = getTileConfig(this._level);
+    const intensity = tileConfig.intensity || 1;
+
     if (decConfig) {
       this.decoration = this.scene.add.image(0, decConfig.offsetY, decConfig.asset);
-      this.decoration.setScale(decConfig.scale);
+      this.decoration.setScale(decConfig.scale * (1 + intensity * 0.1));
       this.add(this.decoration);
 
       // Animated decorations (waves)
       if (decConfig.animate) {
+        const speed = decConfig.intense ? 300 : 500;
+        const amplitude = decConfig.intense ? 5 : 3;
         this.decorationTween = this.scene.tweens.add({
           targets: this.decoration,
-          y: decConfig.offsetY - 3,
-          duration: 500,
+          y: decConfig.offsetY - amplitude,
+          duration: speed / (1 + intensity * 0.2),
           ease: 'Sine.easeInOut',
           yoyo: true,
           repeat: -1
         });
       }
 
+      // Pulse effect
+      if (decConfig.pulse) {
+        this.scene.tweens.add({
+          targets: this.decoration,
+          scale: decConfig.scale * 1.2 * (1 + intensity * 0.1),
+          duration: 800,
+          ease: 'Sine.easeInOut',
+          yoyo: true,
+          repeat: -1
+        });
+      }
+
+      // Rotate effect
+      if (decConfig.rotate) {
+        this.scene.tweens.add({
+          targets: this.decoration,
+          angle: 360,
+          duration: 3000 / (1 + intensity * 0.3),
+          ease: 'Linear',
+          repeat: -1
+        });
+      }
+
+      // Sparkle effect - spawn particles periodically
+      if (decConfig.sparkle || this._level >= 12) {
+        this.sparkleTimer = this.scene.time.addEvent({
+          delay: 500 / (1 + intensity * 0.5),
+          callback: () => this.createSparkleParticle(),
+          loop: true
+        });
+      }
+
       // Bring level text to front
       this.bringToTop(this.levelText);
     }
+
+    // Apply tint for evolved levels
+    if (tileConfig.evolved && !tileConfig.rainbow) {
+      this.tileSprite.setTint(tileConfig.color);
+    }
+  }
+
+  createSparkleParticle() {
+    if (!this.scene || !this.active) return;
+
+    const config = getTileConfig(this._level);
+    const sparkle = this.scene.add.star(
+      this.x + Phaser.Math.Between(-15, 15),
+      this.y + Phaser.Math.Between(-20, 5),
+      4, 2, 5, config.color
+    );
+    sparkle.setScale(0);
+    sparkle.setDepth(this.depth + 1);
+
+    this.scene.tweens.add({
+      targets: sparkle,
+      scale: 0.8,
+      y: sparkle.y - 20,
+      alpha: 0,
+      angle: 180,
+      duration: 600,
+      ease: 'Power2',
+      onComplete: () => sparkle.destroy()
+    });
   }
 
   updateGraphics() {
@@ -135,10 +254,26 @@ export default class Tile extends Phaser.GameObjects.Container {
     // Update decoration
     this.updateDecoration();
 
-    // Add glow for high levels
-    if (this._level >= 7 && !this.glowEffect) {
+    // Add or update glow for high levels (8+)
+    if (this._level >= 8) {
+      // Remove old glow effects to recreate with new color
+      if (this.glowEffect) {
+        this.glowEffect.destroy();
+        this.glowEffect = null;
+      }
+      if (this.outerRing) {
+        this.outerRing.destroy();
+        this.outerRing = null;
+      }
+      if (this.rainbowTween) {
+        this.rainbowTween.stop();
+        this.rainbowTween = null;
+      }
       this.createGlowEffect(config.color);
       this.sendToBack(this.glowEffect);
+      if (this.outerRing) {
+        this.sendToBack(this.outerRing);
+      }
     }
   }
 
@@ -239,7 +374,8 @@ export default class Tile extends Phaser.GameObjects.Container {
 
   createMergeParticles() {
     const config = getTileConfig(this._level);
-    const particleCount = Math.min(8 + this._level * 2, 20);
+    const intensity = config.intensity || 1;
+    const particleCount = Math.min(8 + this._level * 2 + intensity * 3, 30);
 
     for (let i = 0; i < particleCount; i++) {
       const angle = (Math.PI * 2 / particleCount) * i + Math.random() * 0.3;
@@ -313,9 +449,15 @@ export default class Tile extends Phaser.GameObjects.Container {
 
   destroyAnimated() {
     return new Promise((resolve) => {
-      // Stop decoration animation
+      // Stop all animations and timers
       if (this.decorationTween) {
         this.decorationTween.stop();
+      }
+      if (this.sparkleTimer) {
+        this.sparkleTimer.remove();
+      }
+      if (this.rainbowTween) {
+        this.rainbowTween.stop();
       }
 
       this.scene.tweens.add({

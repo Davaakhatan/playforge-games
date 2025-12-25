@@ -1,10 +1,12 @@
+import Phaser from 'phaser';
+
 // Game configuration constants
 export const CONFIG = {
   // Grid settings
   GRID_RADIUS: 3,           // Hexagonal grid radius (creates 37 hexes for radius 3)
   HEX_SIZE: 50,             // Size of each hex in pixels
 
-  // Tile evolution levels
+  // Tile evolution levels - 15 levels of progression!
   TILE_LEVELS: [
     { level: 1, terrain: 'stone', asset: 'tileStone_full', color: 0x8b8b8b, name: 'Stone' },
     { level: 2, terrain: 'dirt', asset: 'tileDirt_full', color: 0x8b5a2b, name: 'Dirt' },
@@ -12,9 +14,16 @@ export const CONFIG = {
     { level: 4, terrain: 'grass', asset: 'tileGrass_full', color: 0x7ec850, name: 'Grass' },
     { level: 5, terrain: 'autumn', asset: 'tileAutumn_full', color: 0xd4763a, name: 'Autumn' },
     { level: 6, terrain: 'snow', asset: 'tileSnow_full', color: 0xe8e8e8, name: 'Snow' },
-    { level: 7, terrain: 'magic', asset: 'tileMagic_full', color: 0xb87dd8, name: 'Magic' },
-    { level: 8, terrain: 'water', asset: 'tileWater_full', color: 0x5bc0de, name: 'Water' },
-    { level: 9, terrain: 'lava', asset: 'tileLava_full', color: 0xff6b35, name: 'Lava' },
+    { level: 7, terrain: 'rock', asset: 'tileRock_full', color: 0x6b6b6b, name: 'Mountain' },
+    { level: 8, terrain: 'magic', asset: 'tileMagic_full', color: 0xb87dd8, name: 'Magic' },
+    { level: 9, terrain: 'water', asset: 'tileWater_full', color: 0x5bc0de, name: 'Ocean' },
+    { level: 10, terrain: 'lava', asset: 'tileLava_full', color: 0xff6b35, name: 'Volcano' },
+    // Evolved terrains with special effects
+    { level: 11, terrain: 'crystal', asset: 'tileSnow_full', color: 0x00ffff, name: 'Crystal', evolved: true },
+    { level: 12, terrain: 'enchanted', asset: 'tileGrass_full', color: 0x50ff50, name: 'Enchanted', evolved: true },
+    { level: 13, terrain: 'void', asset: 'tileMagic_full', color: 0x9932cc, name: 'Void', evolved: true },
+    { level: 14, terrain: 'inferno', asset: 'tileLava_full', color: 0xff4500, name: 'Inferno', evolved: true },
+    { level: 15, terrain: 'celestial', asset: 'tileWater_full', color: 0xffd700, name: 'Celestial', evolved: true, rainbow: true },
   ],
 
   // Scoring
@@ -50,13 +59,46 @@ export const CONFIG = {
   }
 };
 
-// Score for each level merge
+// Score for each level merge - exponential scaling for endless fun!
 export function getScoreForLevel(level) {
   return CONFIG.SCORE_PER_MERGE * Math.pow(2, level - 1);
 }
 
-// Get tile config by level
+// Get tile config by level - supports INFINITE levels!
 export function getTileConfig(level) {
-  const index = Math.min(level - 1, CONFIG.TILE_LEVELS.length - 1);
-  return CONFIG.TILE_LEVELS[index];
+  const maxDefinedLevel = CONFIG.TILE_LEVELS.length;
+
+  if (level <= maxDefinedLevel) {
+    return CONFIG.TILE_LEVELS[level - 1];
+  }
+
+  // For levels beyond 15, cycle through evolved terrains with increasing intensity
+  const evolvedStart = 11; // First evolved level
+  const evolvedCount = maxDefinedLevel - evolvedStart + 1; // 5 evolved terrains
+  const cycleIndex = (level - maxDefinedLevel - 1) % evolvedCount;
+  const cycleNumber = Math.floor((level - maxDefinedLevel - 1) / evolvedCount) + 1;
+
+  const baseConfig = CONFIG.TILE_LEVELS[evolvedStart - 1 + cycleIndex];
+
+  // Generate increasingly epic names and colors
+  const prefixes = ['Mega', 'Ultra', 'Hyper', 'Supreme', 'Legendary', 'Mythic', 'Divine', 'Eternal', 'Infinite', 'Cosmic'];
+  const prefix = prefixes[Math.min(cycleNumber - 1, prefixes.length - 1)];
+
+  // Shift color hue based on cycle for variety
+  const hueShift = (cycleNumber * 30) % 360;
+  const baseColor = Phaser.Display.Color.IntegerToColor(baseConfig.color);
+  const hsv = Phaser.Display.Color.RGBToHSV(baseColor.red, baseColor.green, baseColor.blue);
+  const newHue = (hsv.h * 360 + hueShift) % 360;
+  const newColor = Phaser.Display.Color.HSVToRGB(newHue / 360, Math.min(hsv.s + 0.2, 1), Math.min(hsv.v + 0.1, 1));
+
+  return {
+    level: level,
+    terrain: baseConfig.terrain,
+    asset: baseConfig.asset,
+    color: Phaser.Display.Color.GetColor(newColor.r, newColor.g, newColor.b),
+    name: `${prefix} ${baseConfig.name}`,
+    evolved: true,
+    rainbow: level % 10 === 0, // Every 10th level gets rainbow
+    intensity: cycleNumber // Higher = more intense effects
+  };
 }
