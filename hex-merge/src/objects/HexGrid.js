@@ -6,7 +6,8 @@ import {
   hexKey,
   parseHexKey,
   HEX_DIRECTIONS,
-  groupHexesByLine
+  groupHexesByLine,
+  getAllNeighbors
 } from '../utils/HexUtils.js';
 import Tile from './Tile.js';
 
@@ -173,13 +174,27 @@ export default class HexGrid {
     // Check for special tile spawn
     let specialType = null;
     const specialRoll = Math.random() * 100;
+    let cumulative = 0;
 
-    if (specialRoll < CONFIG.SPECIAL_TILE_RATES.WILD) {
-      // Spawn wild tile
+    cumulative += CONFIG.SPECIAL_TILE_RATES.WILD;
+    if (specialRoll < cumulative) {
       specialType = CONFIG.SPECIAL_TILES.WILD;
-    } else if (specialRoll < CONFIG.SPECIAL_TILE_RATES.WILD + CONFIG.SPECIAL_TILE_RATES.MULTIPLIER) {
-      // Spawn multiplier tile (60% chance for 2x, 40% for 3x)
-      specialType = Math.random() < 0.6 ? CONFIG.SPECIAL_TILES.MULTIPLIER_2X : CONFIG.SPECIAL_TILES.MULTIPLIER_3X;
+    } else {
+      cumulative += CONFIG.SPECIAL_TILE_RATES.MULTIPLIER;
+      if (specialRoll < cumulative) {
+        // Spawn multiplier tile (60% chance for 2x, 40% for 3x)
+        specialType = Math.random() < 0.6 ? CONFIG.SPECIAL_TILES.MULTIPLIER_2X : CONFIG.SPECIAL_TILES.MULTIPLIER_3X;
+      } else {
+        cumulative += CONFIG.SPECIAL_TILE_RATES.BOMB;
+        if (specialRoll < cumulative) {
+          specialType = CONFIG.SPECIAL_TILES.BOMB;
+        } else {
+          cumulative += CONFIG.SPECIAL_TILE_RATES.FREEZE;
+          if (specialRoll < cumulative) {
+            specialType = CONFIG.SPECIAL_TILES.FREEZE;
+          }
+        }
+      }
     }
 
     return this.addTile(pos.q, pos.r, level, true, specialType);
@@ -190,20 +205,28 @@ export default class HexGrid {
    * Returns { moved: boolean, merges: number, score: number }
    */
   async slide(direction) {
-    const dir = HEX_DIRECTIONS[direction];
     const lines = groupHexesByLine(this.hexPositions, direction);
 
     let moved = false;
     let merges = 0;
     let score = 0;
-    const movePromises = [];
+    let allBombExplosions = [];
 
     // Process each line
     for (const line of lines) {
-      const result = await this.processLine(line, direction);
+      const result = await this.processLine(line);
       if (result.moved) moved = true;
       merges += result.merges;
       score += result.score;
+      if (result.bombExplosions) {
+        allBombExplosions = allBombExplosions.concat(result.bombExplosions);
+      }
+    }
+
+    // Process all bomb explosions after sliding
+    for (const explosion of allBombExplosions) {
+      const bonusScore = await this.explodeBomb(explosion.q, explosion.r);
+      score += bonusScore;
     }
 
     return { moved, merges, score };
@@ -212,10 +235,11 @@ export default class HexGrid {
   /**
    * Process a single line of hexes for sliding
    */
-  async processLine(line, direction) {
+  async processLine(line) {
     let moved = false;
     let merges = 0;
     let score = 0;
+    let bombExplosions = [];
 
     // Get tiles in this line (in order from direction target to source)
     const tilesInLine = [];
@@ -226,7 +250,7 @@ export default class HexGrid {
       }
     }
 
-    if (tilesInLine.length === 0) return { moved, merges, score };
+    if (tilesInLine.length === 0) return { moved, merges, score, bombExplosions };
 
     // Process tiles: slide and merge
     const processedPositions = [];
@@ -234,6 +258,12 @@ export default class HexGrid {
 
     for (let i = 0; i < tilesInLine.length; i++) {
       const { hex, tile } = tilesInLine[i];
+
+      // Freeze tiles don't move - they act as obstacles
+      if (tile.specialType === 'freeze') {
+        processedPositions.push(hex);
+        continue;
+      }
 
       // Find target position (first empty position in line or merge position)
       let targetHex = line[processedPositions.length];
@@ -244,55 +274,66 @@ export default class HexGrid {
         const prevPos = processedPositions[prevIdx];
         const prevTile = this.getTile(prevPos.q, prevPos.r);
 
-        // Can merge if:
-        // 1. Same level and neither just merged, OR
-        // 2. One of them is a wild tile
-        const isWild = tile.specialType === 'wild' || (prevTile && prevTile.specialType === 'wild');
-        const canMerge = prevTile && !prevTile.justMerged && (prevTile.level === tile.level || isWild);
+        // Can't merge with freeze tiles
+        if (prevTile && prevTile.specialType === 'freeze') {
+          // Just slide up to the freeze tile
+          targetHex = line[processedPositions.length];
+        } else {
+          // Can merge if:
+          // 1. Same level and neither just merged, OR
+          // 2. One of them is a wild tile
+          // 3. Bomb tiles can merge with any tile (like wild)
+          const isWild = tile.specialType === 'wild' || (prevTile && prevTile.specialType === 'wild');
+          const isBomb = tile.specialType === 'bomb' || (prevTile && prevTile.specialType === 'bomb');
+          const canMerge = prevTile && !prevTile.justMerged && (prevTile.level === tile.level || isWild || isBomb);
 
-        if (canMerge) {
-          // Merge with previous tile
-          targetHex = prevPos;
+          if (canMerge) {
+            // Merge with previous tile
+            targetHex = prevPos;
 
-          // Calculate score multiplier from special tiles
-          let scoreMultiplier = 1;
-          if (tile.specialType === '2x' || prevTile.specialType === '2x') scoreMultiplier *= 2;
-          if (tile.specialType === '3x' || prevTile.specialType === '3x') scoreMultiplier *= 3;
-          // Both have multipliers? Stack them!
-          if ((tile.specialType === '2x' || tile.specialType === '3x') &&
-              (prevTile.specialType === '2x' || prevTile.specialType === '3x')) {
-            // Already stacked above
+            // Check if bomb is involved - schedule explosion
+            const hasBomb = tile.specialType === 'bomb' || prevTile.specialType === 'bomb';
+
+            // Calculate score multiplier from special tiles
+            let scoreMultiplier = 1;
+            if (tile.specialType === '2x' || prevTile.specialType === '2x') scoreMultiplier *= 2;
+            if (tile.specialType === '3x' || prevTile.specialType === '3x') scoreMultiplier *= 3;
+
+            // Remove from old position
+            this.tiles.delete(hexKey(hex.q, hex.r));
+
+            // Animate move to merge position
+            const targetPos = this.getPixelPosition(targetHex.q, targetHex.r);
+            await tile.moveTo(targetPos.x, targetPos.y);
+
+            // For wild or bomb merges, take the higher level
+            if (isWild || isBomb) {
+              const higherLevel = Math.max(tile.level, prevTile.level);
+              prevTile._level = higherLevel;
+              prevTile.updateGraphics();
+            }
+
+            // Level up the target tile
+            await prevTile.levelUp();
+            prevTile.justMerged = true;
+
+            // Clear special type after merge (special effect is consumed)
+            prevTile.specialType = null;
+
+            // Destroy the moving tile
+            tile.destroy();
+
+            merges++;
+            score += Math.floor(CONFIG.SCORE_PER_MERGE * Math.pow(2, prevTile.level - 1) * scoreMultiplier);
+            moved = true;
+
+            // Schedule bomb explosion after merge
+            if (hasBomb) {
+              bombExplosions.push({ q: targetHex.q, r: targetHex.r });
+            }
+
+            continue;
           }
-
-          // Remove from old position
-          this.tiles.delete(hexKey(hex.q, hex.r));
-
-          // Animate move to merge position
-          const targetPos = this.getPixelPosition(targetHex.q, targetHex.r);
-          await tile.moveTo(targetPos.x, targetPos.y);
-
-          // For wild merges, take the higher level
-          if (isWild) {
-            const higherLevel = Math.max(tile.level, prevTile.level);
-            prevTile._level = higherLevel;
-            prevTile.updateGraphics();
-          }
-
-          // Level up the target tile
-          await prevTile.levelUp();
-          prevTile.justMerged = true;
-
-          // Clear special type after merge (special effect is consumed)
-          prevTile.specialType = null;
-
-          // Destroy the moving tile
-          tile.destroy();
-
-          merges++;
-          score += Math.floor(CONFIG.SCORE_PER_MERGE * Math.pow(2, prevTile.level - 1) * scoreMultiplier);
-          moved = true;
-
-          continue;
         }
       }
 
@@ -321,7 +362,87 @@ export default class HexGrid {
       if (tile) tile.justMerged = false;
     }
 
-    return { moved, merges, score };
+    return { moved, merges, score, bombExplosions };
+  }
+
+  /**
+   * Explode a bomb at position, destroying all adjacent tiles
+   * Returns bonus score from explosion
+   */
+  async explodeBomb(q, r) {
+    const neighbors = getAllNeighbors(q, r);
+    const destroyPromises = [];
+    let bonusScore = 0;
+
+    // Create explosion visual effect
+    this.createExplosionEffect(q, r);
+
+    for (const neighbor of neighbors) {
+      const tile = this.getTile(neighbor.q, neighbor.r);
+      if (tile) {
+        // Bonus score based on destroyed tile level
+        bonusScore += CONFIG.SCORE_PER_MERGE * tile.level;
+        destroyPromises.push(this.removeTile(neighbor.q, neighbor.r, true));
+      }
+    }
+
+    await Promise.all(destroyPromises);
+    return bonusScore;
+  }
+
+  /**
+   * Create visual explosion effect
+   */
+  createExplosionEffect(q, r) {
+    const pos = this.getPixelPosition(q, r);
+
+    // Central flash
+    const flash = this.scene.add.circle(pos.x, pos.y, 20, 0xff4500, 1);
+    this.scene.tweens.add({
+      targets: flash,
+      scale: 4,
+      alpha: 0,
+      duration: 300,
+      ease: 'Power2',
+      onComplete: () => flash.destroy()
+    });
+
+    // Explosion ring
+    const ring = this.scene.add.circle(pos.x, pos.y, 30, 0xff6600, 0);
+    ring.setStrokeStyle(4, 0xff4500, 1);
+    this.scene.tweens.add({
+      targets: ring,
+      scale: 3,
+      alpha: 0,
+      duration: 400,
+      ease: 'Power2',
+      onComplete: () => ring.destroy()
+    });
+
+    // Explosion particles
+    for (let i = 0; i < 12; i++) {
+      const angle = (Math.PI * 2 / 12) * i;
+      const particle = this.scene.add.circle(
+        pos.x,
+        pos.y,
+        5 + Math.random() * 5,
+        Phaser.Math.RND.pick([0xff4500, 0xff6600, 0xffaa00])
+      );
+
+      this.scene.tweens.add({
+        targets: particle,
+        x: pos.x + Math.cos(angle) * (60 + Math.random() * 30),
+        y: pos.y + Math.sin(angle) * (60 + Math.random() * 30),
+        scale: 0,
+        alpha: 0,
+        duration: 400 + Math.random() * 200,
+        ease: 'Power2',
+        onComplete: () => particle.destroy()
+      });
+    }
+
+    // Screen shake effect
+    this.scene.cameras.main.shake(200, 0.01);
   }
 
   /**

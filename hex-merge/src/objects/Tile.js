@@ -181,7 +181,123 @@ export default class Tile extends Phaser.GameObjects.Container {
         repeat: -1,
         ease: 'Sine.easeInOut'
       });
+
+    } else if (this.specialType === 'bomb') {
+      // Bomb tile: Pulsing red/orange glow with bomb icon
+      this.bombGlow = this.scene.add.circle(0, 0, 40, 0xff4500, 0.4);
+      this.add(this.bombGlow);
+      this.sendToBack(this.bombGlow);
+
+      // Pulsing danger glow
+      this.scene.tweens.add({
+        targets: this.bombGlow,
+        scale: 1.4,
+        alpha: 0.15,
+        duration: 400,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut'
+      });
+
+      // Color shift from orange to red
+      this.bombTween = this.scene.tweens.addCounter({
+        from: 0,
+        to: 1,
+        duration: 800,
+        yoyo: true,
+        repeat: -1,
+        onUpdate: (tween) => {
+          const t = tween.getValue();
+          const r = Math.floor(255);
+          const g = Math.floor(69 + (140 - 69) * (1 - t));
+          const b = Math.floor(0);
+          const color = Phaser.Display.Color.GetColor(r, g, b);
+          this.bombGlow.setFillStyle(color, 0.4);
+          this.tileSprite.setTint(color);
+        }
+      });
+
+      // Bomb icon badge
+      this.specialBadge = this.scene.add.text(0, -28, '💣', {
+        fontSize: '18px'
+      }).setOrigin(0.5);
+      this.add(this.specialBadge);
+
+      // Shake animation for bomb icon
+      this.scene.tweens.add({
+        targets: this.specialBadge,
+        angle: { from: -8, to: 8 },
+        duration: 150,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut'
+      });
+
+    } else if (this.specialType === 'freeze') {
+      // Freeze tile: Blue icy appearance, immovable
+      this.freezeGlow = this.scene.add.circle(0, 0, 38, 0x00bfff, 0.4);
+      this.add(this.freezeGlow);
+      this.sendToBack(this.freezeGlow);
+
+      // Icy shimmer
+      this.freezeTween = this.scene.tweens.addCounter({
+        from: 0.3,
+        to: 0.6,
+        duration: 1200,
+        yoyo: true,
+        repeat: -1,
+        onUpdate: (tween) => {
+          this.freezeGlow.setAlpha(tween.getValue());
+        }
+      });
+
+      // Apply icy tint
+      this.tileSprite.setTint(0x87ceeb);
+
+      // Ice crystal badge
+      this.specialBadge = this.scene.add.text(0, -28, '❄️', {
+        fontSize: '18px'
+      }).setOrigin(0.5);
+      this.add(this.specialBadge);
+
+      // Gentle rotate
+      this.scene.tweens.add({
+        targets: this.specialBadge,
+        angle: 360,
+        duration: 6000,
+        repeat: -1,
+        ease: 'Linear'
+      });
+
+      // Ice particles occasionally
+      this.iceParticleTimer = this.scene.time.addEvent({
+        delay: 800,
+        callback: () => this.createIceParticle(),
+        loop: true
+      });
     }
+  }
+
+  createIceParticle() {
+    if (!this.scene || !this.active) return;
+
+    const particle = this.scene.add.star(
+      this.x + Phaser.Math.Between(-15, 15),
+      this.y + Phaser.Math.Between(-25, 0),
+      6, 2, 4, 0x00bfff
+    );
+    particle.setScale(0);
+    particle.setDepth(this.depth + 1);
+
+    this.scene.tweens.add({
+      targets: particle,
+      scale: 0.5,
+      y: particle.y + 15,
+      alpha: 0,
+      duration: 800,
+      ease: 'Power2',
+      onComplete: () => particle.destroy()
+    });
   }
 
   createGlowEffect(color) {
@@ -563,6 +679,15 @@ export default class Tile extends Phaser.GameObjects.Container {
       }
       if (this.wildTween) {
         this.wildTween.stop();
+      }
+      if (this.bombTween) {
+        this.bombTween.stop();
+      }
+      if (this.freezeTween) {
+        this.freezeTween.stop();
+      }
+      if (this.iceParticleTimer) {
+        this.iceParticleTimer.remove();
       }
 
       this.scene.tweens.add({

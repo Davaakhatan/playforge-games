@@ -3,6 +3,7 @@ import { CONFIG, getTileConfig } from '../config/gameConfig.js';
 import HexGrid from '../objects/HexGrid.js';
 import { soundManager } from '../utils/SoundManager.js';
 import { angleToDirection } from '../utils/HexUtils.js';
+import themeManager from '../utils/ThemeManager.js';
 
 export default class GameScene extends Phaser.Scene {
   constructor() {
@@ -71,8 +72,16 @@ export default class GameScene extends Phaser.Scene {
   create() {
     const { width, height } = this.cameras.main;
 
-    // Background
-    this.cameras.main.setBackgroundColor(CONFIG.COLORS.BACKGROUND);
+    // Apply current theme
+    this.currentTheme = themeManager.getCurrentTheme();
+    this.cameras.main.setBackgroundColor(this.currentTheme.background);
+
+    // Check for theme unlocks based on saved progress
+    const savedHighestLevel = parseInt(localStorage.getItem('hexMergeHighestLevel') || '0');
+    const newUnlocks = themeManager.checkLevelUnlocks(savedHighestLevel);
+    if (newUnlocks.length > 0) {
+      this.pendingThemeUnlocks = newUnlocks;
+    }
 
     // Create flash overlay for effects
     this.flashOverlay = this.add.rectangle(width / 2, height / 2, width, height, 0xffffff, 0);
@@ -205,9 +214,211 @@ export default class GameScene extends Phaser.Scene {
     // Mute button
     this.createMuteButton();
 
+    // Theme button
+    this.createThemeButton();
+
     // Mobile swipe hint
     if (this.isMobile()) {
       this.createMobileHint();
+    }
+  }
+
+  createThemeButton() {
+    const { width, height } = this.cameras.main;
+
+    this.themeBtn = this.add.text(width - 60, height - 40, '🎨', {
+      fontSize: '24px'
+    }).setOrigin(0.5, 0).setInteractive({ useHandCursor: true });
+
+    this.themeBtn.on('pointerover', () => {
+      this.tweens.add({ targets: this.themeBtn, scale: 1.2, duration: 100 });
+      soundManager.playHover();
+    });
+
+    this.themeBtn.on('pointerout', () => {
+      this.tweens.add({ targets: this.themeBtn, scale: 1, duration: 100 });
+    });
+
+    this.themeBtn.on('pointerdown', () => {
+      soundManager.playClick();
+      this.showThemeSelector();
+    });
+  }
+
+  showThemeSelector() {
+    const { width, height } = this.cameras.main;
+
+    // Dim background
+    this.themeDim = this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.7);
+    this.themeDim.setDepth(200);
+    this.themeDim.setInteractive();
+
+    // Theme panel
+    this.themePanel = this.add.container(width / 2, height / 2);
+    this.themePanel.setDepth(201);
+
+    // Panel background
+    const panelBg = this.add.rectangle(0, 0, 320, 400, 0x222233, 0.95);
+    panelBg.setStrokeStyle(2, this.currentTheme.accent);
+    this.themePanel.add(panelBg);
+
+    // Title
+    const title = this.add.text(0, -170, 'Choose Theme', {
+      fontSize: '24px',
+      fontFamily: 'Arial, sans-serif',
+      color: '#ffffff',
+      fontStyle: 'bold'
+    }).setOrigin(0.5);
+    this.themePanel.add(title);
+
+    // Theme options
+    const themes = themeManager.getAllThemes();
+    const startY = -120;
+    const spacing = 55;
+
+    themes.forEach((theme, index) => {
+      const y = startY + index * spacing;
+      const isUnlocked = theme.isUnlocked;
+      const isSelected = theme.id === themeManager.getCurrentThemeId();
+
+      // Theme option background
+      const optionBg = this.add.rectangle(0, y, 280, 45, isSelected ? this.currentTheme.accent : 0x333344, isSelected ? 0.3 : 0.8);
+      optionBg.setStrokeStyle(2, isSelected ? this.currentTheme.accent : (isUnlocked ? 0x555566 : 0x444455));
+      this.themePanel.add(optionBg);
+
+      // Color preview circle
+      const previewColor = isUnlocked ? theme.background : 0x333333;
+      const preview = this.add.circle(-110, y, 15, previewColor);
+      preview.setStrokeStyle(2, theme.accent || 0x666666);
+      this.themePanel.add(preview);
+
+      // Theme name
+      const nameColor = isUnlocked ? '#ffffff' : '#666666';
+      const name = this.add.text(-80, y, theme.name, {
+        fontSize: '18px',
+        fontFamily: 'Arial, sans-serif',
+        color: nameColor,
+        fontStyle: isSelected ? 'bold' : 'normal'
+      }).setOrigin(0, 0.5);
+      this.themePanel.add(name);
+
+      // Lock icon or checkmark
+      if (!isUnlocked) {
+        const lock = this.add.text(110, y, '🔒', { fontSize: '16px' }).setOrigin(0.5);
+        this.themePanel.add(lock);
+
+        // Unlock condition tooltip
+        const condition = this.add.text(0, y + 18, theme.unlockCondition || '', {
+          fontSize: '10px',
+          fontFamily: 'Arial, sans-serif',
+          color: '#888888'
+        }).setOrigin(0.5);
+        this.themePanel.add(condition);
+      } else if (isSelected) {
+        const check = this.add.text(110, y, '✓', {
+          fontSize: '20px',
+          color: '#44ff44'
+        }).setOrigin(0.5);
+        this.themePanel.add(check);
+      }
+
+      // Make clickable if unlocked
+      if (isUnlocked) {
+        optionBg.setInteractive({ useHandCursor: true });
+
+        optionBg.on('pointerover', () => {
+          if (!isSelected) {
+            optionBg.setFillStyle(0x444455);
+            soundManager.playHover();
+          }
+        });
+
+        optionBg.on('pointerout', () => {
+          if (!isSelected) {
+            optionBg.setFillStyle(0x333344);
+          }
+        });
+
+        optionBg.on('pointerdown', () => {
+          if (!isSelected) {
+            soundManager.playClick();
+            themeManager.setTheme(theme.id);
+            this.applyTheme(themeManager.getCurrentTheme());
+            this.closeThemeSelector();
+          }
+        });
+      }
+    });
+
+    // Close button
+    const closeBtn = this.add.text(140, -180, '✕', {
+      fontSize: '24px',
+      color: '#888888'
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    this.themePanel.add(closeBtn);
+
+    closeBtn.on('pointerover', () => closeBtn.setColor('#ffffff'));
+    closeBtn.on('pointerout', () => closeBtn.setColor('#888888'));
+    closeBtn.on('pointerdown', () => {
+      soundManager.playClick();
+      this.closeThemeSelector();
+    });
+
+    // Click outside to close
+    this.themeDim.on('pointerdown', () => {
+      this.closeThemeSelector();
+    });
+
+    // Animate in
+    this.themePanel.setScale(0.8);
+    this.themePanel.setAlpha(0);
+    this.tweens.add({
+      targets: this.themePanel,
+      scale: 1,
+      alpha: 1,
+      duration: 200,
+      ease: 'Back.easeOut'
+    });
+  }
+
+  closeThemeSelector() {
+    if (this.themePanel) {
+      this.tweens.add({
+        targets: this.themePanel,
+        scale: 0.8,
+        alpha: 0,
+        duration: 150,
+        onComplete: () => {
+          this.themePanel.destroy();
+          this.themePanel = null;
+        }
+      });
+    }
+    if (this.themeDim) {
+      this.tweens.add({
+        targets: this.themeDim,
+        alpha: 0,
+        duration: 150,
+        onComplete: () => {
+          this.themeDim.destroy();
+          this.themeDim = null;
+        }
+      });
+    }
+  }
+
+  applyTheme(theme) {
+    this.currentTheme = theme;
+    this.cameras.main.setBackgroundColor(theme.background);
+
+    // Apply grid tint if applicable
+    const grid = this.isTwoPlayer ? this.grid1 : this.grid;
+    if (grid && grid.gridContainer) {
+      grid.gridContainer.each(child => {
+        if (child.setTint && theme.gridTint) {
+          child.setTint(theme.gridTint);
+        }
+      });
     }
   }
 
@@ -632,6 +843,20 @@ export default class GameScene extends Phaser.Scene {
         this.highestLevel = gridHighest;
         this.celebrateLevelUp(gridHighest);
 
+        // Save highest level for theme unlocks
+        const savedHighest = parseInt(localStorage.getItem('hexMergeHighestLevel') || '0');
+        if (gridHighest > savedHighest) {
+          localStorage.setItem('hexMergeHighestLevel', gridHighest.toString());
+        }
+
+        // Check for theme unlocks
+        const newThemeUnlocks = themeManager.checkLevelUnlocks(gridHighest);
+        if (newThemeUnlocks.length > 0) {
+          this.time.delayedCall(1500, () => {
+            this.showThemeUnlockNotification(newThemeUnlocks[0]);
+          });
+        }
+
         // Reward power-ups for reaching milestones
         if (gridHighest === 5) {
           this.awardPowerUp('bomb', 'Reached Level 5!');
@@ -677,6 +902,65 @@ export default class GameScene extends Phaser.Scene {
     }
 
     this.isProcessing = false;
+  }
+
+  showThemeUnlockNotification(themeId) {
+    const theme = CONFIG.THEMES[themeId];
+    if (!theme) return;
+
+    const { width } = this.cameras.main;
+
+    // Background panel
+    const bg = this.add.rectangle(width / 2, 180, 300, 80, 0x222244, 0.95);
+    bg.setStrokeStyle(3, theme.accent);
+    bg.setScale(0);
+
+    // Unlock text
+    const unlockText = this.add.text(width / 2, 165, '🎨 NEW THEME UNLOCKED!', {
+      fontSize: '16px',
+      fontFamily: 'Arial, sans-serif',
+      color: '#ffdd44',
+      fontStyle: 'bold'
+    }).setOrigin(0.5).setAlpha(0);
+
+    // Theme name
+    const themeName = this.add.text(width / 2, 195, theme.name.toUpperCase(), {
+      fontSize: '24px',
+      fontFamily: 'Arial, sans-serif',
+      color: `#${theme.accent.toString(16).padStart(6, '0')}`,
+      fontStyle: 'bold'
+    }).setOrigin(0.5).setAlpha(0);
+
+    // Animate in
+    this.tweens.add({
+      targets: bg,
+      scale: 1,
+      duration: 300,
+      ease: 'Back.easeOut'
+    });
+
+    this.tweens.add({
+      targets: [unlockText, themeName],
+      alpha: 1,
+      duration: 300,
+      delay: 150
+    });
+
+    // Animate out
+    this.tweens.add({
+      targets: [bg, unlockText, themeName],
+      alpha: 0,
+      y: '-=30',
+      delay: 3000,
+      duration: 500,
+      onComplete: () => {
+        bg.destroy();
+        unlockText.destroy();
+        themeName.destroy();
+      }
+    });
+
+    soundManager.playLevelUp(8);
   }
 
   awardPowerUp(type, reason) {

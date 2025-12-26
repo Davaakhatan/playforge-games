@@ -41,14 +41,18 @@ export const CONFIG = {
   // Special tile spawn rates (percentage chance per spawn)
   SPECIAL_TILE_RATES: {
     WILD: 3,        // 3% chance to spawn a wild tile
-    MULTIPLIER: 5   // 5% chance to spawn a multiplier tile
+    MULTIPLIER: 5,  // 5% chance to spawn a multiplier tile
+    BOMB: 2,        // 2% chance to spawn a bomb tile
+    FREEZE: 1.5     // 1.5% chance to spawn a freeze tile (obstacle)
   },
 
   // Special tile types
   SPECIAL_TILES: {
     WILD: 'wild',           // Merges with any adjacent tile
     MULTIPLIER_2X: '2x',    // 2x score when merged
-    MULTIPLIER_3X: '3x'     // 3x score when merged
+    MULTIPLIER_3X: '3x',    // 3x score when merged
+    BOMB: 'bomb',           // Explodes neighbors on merge
+    FREEZE: 'freeze'        // Immovable obstacle, destroyed by bombs
   },
 
   // Game modes
@@ -69,6 +73,83 @@ export const CONFIG = {
     ACCENT: 0xe94560,
     TEXT: 0xffffff,
     TEXT_DARK: 0x333333
+  },
+
+  // Themes/Skins system
+  THEMES: {
+    default: {
+      name: 'Classic',
+      background: 0x1a1a2e,
+      gridTint: 0xffffff,
+      uiPrimary: 0x16213e,
+      uiSecondary: 0x0f3460,
+      accent: 0xe94560,
+      tileTint: null, // No tint, use original colors
+      unlocked: true
+    },
+    ocean: {
+      name: 'Ocean',
+      background: 0x0a1628,
+      gridTint: 0x4a90a4,
+      uiPrimary: 0x1a3a5c,
+      uiSecondary: 0x2a5a8c,
+      accent: 0x00bcd4,
+      tileTint: 0x88ccee,
+      unlocked: true
+    },
+    sunset: {
+      name: 'Sunset',
+      background: 0x2d1b3d,
+      gridTint: 0xffaa77,
+      uiPrimary: 0x4a2c5a,
+      uiSecondary: 0x6a3c7a,
+      accent: 0xff6b35,
+      tileTint: 0xffcc99,
+      unlocked: true
+    },
+    forest: {
+      name: 'Forest',
+      background: 0x1a2e1a,
+      gridTint: 0x88bb88,
+      uiPrimary: 0x2a4a2a,
+      uiSecondary: 0x3a6a3a,
+      accent: 0x4caf50,
+      tileTint: 0xaaddaa,
+      unlocked: true
+    },
+    neon: {
+      name: 'Neon',
+      background: 0x0a0a1a,
+      gridTint: 0xff00ff,
+      uiPrimary: 0x1a0a2a,
+      uiSecondary: 0x2a1a4a,
+      accent: 0x00ffff,
+      tileTint: 0xffaaff,
+      unlocked: false, // Unlocks at level 5
+      unlockCondition: 'Reach level 5'
+    },
+    golden: {
+      name: 'Golden',
+      background: 0x2a2010,
+      gridTint: 0xffd700,
+      uiPrimary: 0x3a3020,
+      uiSecondary: 0x5a4a30,
+      accent: 0xffc107,
+      tileTint: 0xffee88,
+      unlocked: false, // Unlocks at level 8
+      unlockCondition: 'Reach level 8'
+    },
+    void: {
+      name: 'Void',
+      background: 0x050510,
+      gridTint: 0x9932cc,
+      uiPrimary: 0x150520,
+      uiSecondary: 0x250a40,
+      accent: 0xba68c8,
+      tileTint: 0xcc99ff,
+      unlocked: false, // Unlocks at level 10
+      unlockCondition: 'Reach level 10'
+    }
   }
 };
 
