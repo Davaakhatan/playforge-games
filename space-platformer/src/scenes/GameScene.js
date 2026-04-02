@@ -11,12 +11,15 @@ export default class GameScene extends Phaser.Scene {
     this.totalParts = 0;
     this.lives = data?.lives || 3;
     this.startTime = 0;
+    this.elapsedBeforeLevel = data?.elapsedBeforeLevel || 0;
     this.gameOver = false;
     this.levelComplete = false;
     this.currentLevel = data?.level || 1;
+    this.levelCount = 11;
 
     // Power-up states - persist across levels
-    this.hasSpeedBoost = data?.hasSpeedBoost || false;
+    this.speedBoostExpiresAt = data?.speedBoostExpiresAt || 0;
+    this.hasSpeedBoost = Boolean(data?.hasSpeedBoost) && this.speedBoostExpiresAt > Date.now();
     this.hasShield = data?.hasShield || false;
     this.extraJumps = data?.extraJumps || 0;
 
@@ -34,6 +37,73 @@ export default class GameScene extends Phaser.Scene {
       }
     } catch (e) {
       // Audio not available, ignore
+    }
+  }
+
+  getLevelElapsedTime() {
+    return Date.now() - this.startTime;
+  }
+
+  getTotalElapsedTime() {
+    return this.elapsedBeforeLevel + this.getLevelElapsedTime();
+  }
+
+  syncSpeedBoostTimer() {
+    if (this.speedBoostTimer) {
+      this.speedBoostTimer.destroy();
+      this.speedBoostTimer = null;
+    }
+
+    if (!this.hasSpeedBoost) return;
+
+    const remainingMs = this.speedBoostExpiresAt - Date.now();
+    if (remainingMs <= 0) {
+      this.expireSpeedBoost();
+      return;
+    }
+
+    this.speedBoostTimer = this.time.delayedCall(remainingMs, () => {
+      this.expireSpeedBoost();
+    });
+  }
+
+  expireSpeedBoost() {
+    this.hasSpeedBoost = false;
+    this.speedBoostExpiresAt = 0;
+    this.speedBoostTimer = null;
+    this.updatePowerupIndicators();
+  }
+
+  breakShield(message = 'Shield Broken!') {
+    this.hasShield = false;
+    this.player.clearTint();
+    this.updatePowerupIndicators();
+    this.player.setData('invincible', true);
+    this.player.setAlpha(0.5);
+    this.showPowerupText(message, '#ff6666');
+    this.cameras.main.shake(100, 0.005);
+
+    this.time.delayedCall(1000, () => {
+      if (!this.player || !this.player.active) return;
+      this.player.setData('invincible', false);
+      this.player.setAlpha(1);
+    });
+  }
+
+  damageBoss(amount = 1) {
+    if (!this.boss || !this.boss.active) return;
+
+    const currentHealth = this.boss.getData('health') || this.bossMaxHealth;
+    const nextHealth = currentHealth - amount;
+
+    if (nextHealth <= 0) {
+      this.defeatBoss();
+      return;
+    }
+
+    this.boss.setData('health', nextHealth);
+    if (this.bossHealthBar) {
+      this.bossHealthBar.width = 96 * (nextHealth / this.bossMaxHealth);
     }
   }
 
@@ -56,6 +126,9 @@ export default class GameScene extends Phaser.Scene {
 
     // Create UI
     this.createUI(width);
+
+    // Re-apply temporary power-up timers that survive level transitions
+    this.syncSpeedBoostTimer();
 
     // Controls
     this.cursors = this.input.keyboard.createCursorKeys();
@@ -565,7 +638,7 @@ export default class GameScene extends Phaser.Scene {
         exit: { x: 1150, y: 80 }
       },
       10: {
-        // Level 10 - Final boss
+        // Level 10 - Command carrier boss
         platforms: [
           { x: 100, y: height - 100, type: 'station2', scale: 0.5 },
           { x: 300, y: height - 180, type: 'station3', scale: 0.5 },
@@ -579,7 +652,7 @@ export default class GameScene extends Phaser.Scene {
           { x: 550, y: height - 600, type: 'station11', scale: 0.6 },
           { x: 800, y: height - 530, type: 'station12', scale: 0.5 },
           { x: 1050, y: height - 450, type: 'station13', scale: 0.5 },
-          { x: 600, y: height - 150, type: 'station14', scale: 1.0 }, // Final boss arena
+          { x: 600, y: height - 150, type: 'station14', scale: 1.0 }, // Boss arena
         ],
         parts: [
           { x: 100, y: height - 150 }, { x: 300, y: height - 230 },
@@ -608,6 +681,55 @@ export default class GameScene extends Phaser.Scene {
         ],
         boss: { x: 600, y: height - 220 },
         exit: { x: 600, y: 60 }
+      },
+      11: {
+        // Level 11 - Reactor escape finale
+        platforms: [
+          { x: 120, y: height - 120, type: 'station2', scale: 0.5 },
+          { x: 320, y: height - 210, type: 'station3', scale: 0.5 },
+          { x: 540, y: height - 140, type: 'station4', scale: 0.5 },
+          { x: 760, y: height - 240, type: 'station5', scale: 0.5 },
+          { x: 980, y: height - 150, type: 'station6', scale: 0.5 },
+          { x: 1120, y: height - 250, type: 'station7', scale: 0.5 },
+          { x: 180, y: height - 360, type: 'station8', scale: 0.5 },
+          { x: 420, y: height - 450, type: 'station9', scale: 0.5 },
+          { x: 650, y: height - 360, type: 'station10', scale: 0.6 },
+          { x: 900, y: height - 470, type: 'station11', scale: 0.5 },
+          { x: 1090, y: height - 360, type: 'station12', scale: 0.5 },
+          { x: 260, y: height - 590, type: 'station13', scale: 0.5 },
+          { x: 560, y: height - 640, type: 'station14', scale: 0.55 },
+          { x: 860, y: height - 590, type: 'station15', scale: 0.5 },
+          { x: 1080, y: height - 650, type: 'station5', scale: 0.5 },
+        ],
+        parts: [
+          { x: 120, y: height - 170 }, { x: 540, y: height - 190 },
+          { x: 980, y: height - 200 }, { x: 180, y: height - 410 },
+          { x: 650, y: height - 410 }, { x: 1090, y: height - 410 },
+          { x: 260, y: height - 640 }, { x: 560, y: height - 690 },
+          { x: 860, y: height - 640 }, { x: 1080, y: height - 700 },
+          { x: 420, y: height - 500 }, { x: 900, y: height - 520 },
+        ],
+        hazards: [
+          { x: 240, y: height - 290, vx: 75 },
+          { x: 620, y: height - 290, vx: -80 },
+          { x: 980, y: height - 320, vx: 75 },
+          { x: 360, y: height - 520, vx: 70 },
+          { x: 760, y: height - 560, vx: -70 },
+          { x: 1030, y: height - 560, vx: 65 },
+        ],
+        enemies: [
+          { x: 420, y: height - 500, type: 'patrol', patrol: 110 },
+          { x: 900, y: height - 520, type: 'patrol', patrol: 120 },
+          { x: 260, y: height - 640, type: 'stationary' },
+          { x: 760, y: height - 290, type: 'stationary' },
+        ],
+        powerups: [
+          { x: 320, y: height - 260, type: 'shield' },
+          { x: 650, y: height - 410, type: 'speed' },
+          { x: 860, y: height - 640, type: 'jump' },
+          { x: 1120, y: height - 300, type: 'shield' },
+        ],
+        exit: { x: 1150, y: 60 }
       }
     };
 
@@ -662,12 +784,13 @@ export default class GameScene extends Phaser.Scene {
   }
 
   createBoss(x, y) {
+    this.bossMaxHealth = 5;
     this.boss = this.enemies.create(x, y, 'ship7');
     this.boss.setScale(1.2);
     this.boss.setTint(0xff00ff);
     this.boss.body.setAllowGravity(false);
     this.boss.setData('type', 'boss');
-    this.boss.setData('health', 5);
+    this.boss.setData('health', this.bossMaxHealth);
 
     // Boss movement pattern
     this.tweens.add({
@@ -712,11 +835,9 @@ export default class GameScene extends Phaser.Scene {
     switch (type) {
       case 'speed':
         this.hasSpeedBoost = true;
+        this.speedBoostExpiresAt = Date.now() + 8000;
         this.showPowerupText('SPEED BOOST!', '#ffff00');
-        this.time.delayedCall(8000, () => {
-          this.hasSpeedBoost = false;
-          this.updatePowerupIndicators();
-        });
+        this.syncSpeedBoostTimer();
         break;
       case 'shield':
         this.hasShield = true;
@@ -732,31 +853,21 @@ export default class GameScene extends Phaser.Scene {
   }
 
   hitEnemy(player, enemy) {
-    if (this.hasShield) {
-      this.hasShield = false;
-      this.player.clearTint();
-      this.updatePowerupIndicators();
-      enemy.destroy();
+    if (this.player.getData('invincible')) return;
 
-      if (enemy === this.boss) {
-        const health = this.boss.getData('health') - 1;
-        if (health <= 0) {
-          this.defeatBoss();
-        } else {
-          this.boss.setData('health', health);
-          if (this.bossHealthBar) {
-            this.bossHealthBar.width = 96 * (health / 5);
-          }
-        }
+    if (this.hasShield) {
+      this.breakShield();
+
+      if (enemy.getData('type') === 'boss') {
+        this.damageBoss();
+      } else if (enemy.active) {
+        enemy.destroy();
       }
+
       return;
     }
 
-    if (enemy.getData('type') === 'boss') {
-      this.loseLife();
-    } else {
-      this.loseLife();
-    }
+    this.loseLife();
   }
 
   defeatBoss() {
@@ -783,6 +894,7 @@ export default class GameScene extends Phaser.Scene {
 
     this.showPowerupText('BOSS DEFEATED!', '#ff00ff');
     this.score += 1000;
+    this.scoreText.setText(`Score: ${this.score}`);
   }
 
   showPowerupText(text, color) {
@@ -819,6 +931,13 @@ export default class GameScene extends Phaser.Scene {
     // Player state
     this.player.setData('isJumping', false);
     this.player.setData('canDoubleJump', true);
+    this.player.setData('invincible', false);
+    this.player.setData('airJumpsUsed', 0);
+    this.player.setData('touchJumpConsumed', false);
+
+    if (this.hasShield) {
+      this.player.setTint(0x00ffff);
+    }
   }
 
   createUI(width) {
@@ -845,7 +964,7 @@ export default class GameScene extends Phaser.Scene {
     this.timerText.setOrigin(1, 0);
 
     // Level indicator
-    this.add.text(width / 2, 16, `Level ${this.currentLevel}`, {
+    this.add.text(width / 2, 16, `Level ${this.currentLevel}/${this.levelCount}`, {
       fontSize: '20px',
       fontFamily: 'Arial',
       color: '#888888'
@@ -974,11 +1093,16 @@ export default class GameScene extends Phaser.Scene {
     if (this.gameOver || this.levelComplete) return;
 
     // Update timer
-    const elapsed = Date.now() - this.startTime;
+    const elapsed = this.getTotalElapsedTime();
     const seconds = Math.floor(elapsed / 1000);
     const minutes = Math.floor(seconds / 60);
     const secs = seconds % 60;
     this.timerText.setText(`Time: ${minutes}:${secs.toString().padStart(2, '0')}`);
+
+    if (this.boss && this.boss.active && this.bossHealthBg && this.bossHealthBar) {
+      this.bossHealthBg.setPosition(this.boss.x, this.boss.y - 50);
+      this.bossHealthBar.setPosition(this.boss.x, this.boss.y - 50);
+    }
 
     // Player movement - speed boost power-up
     const speed = this.hasSpeedBoost ? 350 : 250;
@@ -1097,17 +1221,7 @@ export default class GameScene extends Phaser.Scene {
 
     // Shield absorbs one hit
     if (this.hasShield) {
-      this.hasShield = false;
-      this.updatePowerupIndicators();
-      this.player.setData('invincible', true);
-      this.player.setAlpha(0.5);
-      this.showPowerupText('Shield Broken!', '#ff6666');
-      this.cameras.main.shake(100, 0.005);
-
-      this.time.delayedCall(1000, () => {
-        this.player.setData('invincible', false);
-        this.player.setAlpha(1);
-      });
+      this.breakShield();
       return;
     }
 
@@ -1122,7 +1236,7 @@ export default class GameScene extends Phaser.Scene {
     this.playSound('hurt', { volume: 0.5 });
 
     if (this.lives <= 0) {
-      this.endGame(false);
+      this.endGame();
       return;
     }
 
@@ -1151,11 +1265,12 @@ export default class GameScene extends Phaser.Scene {
     this.levelComplete = true;
     this.playSound('win', { volume: 0.7 });
 
-    const levelTime = Date.now() - this.startTime;
+    const levelTime = this.getLevelElapsedTime();
+    const totalTime = this.getTotalElapsedTime();
     const levelScore = 1000 + Math.max(0, 5000 - Math.floor(levelTime / 100));
 
     // Check if there are more levels
-    const maxLevel = 10;
+    const maxLevel = this.levelCount;
 
     if (this.currentLevel < maxLevel) {
       // Progress to next level
@@ -1179,20 +1294,32 @@ export default class GameScene extends Phaser.Scene {
           level: this.currentLevel + 1,
           score: (this.score || 0) + levelScore,
           lives: this.lives,
+          elapsedBeforeLevel: totalTime,
           hasSpeedBoost: this.hasSpeedBoost,
+          speedBoostExpiresAt: this.speedBoostExpiresAt,
           hasShield: this.hasShield,
           extraJumps: this.extraJumps
         });
       });
     } else {
       // Final level complete - game won!
-      const totalTime = Date.now() - this.startTime;
       const finalScore = (this.score || 0) + levelScore;
 
       // Save best score
-      const bestScore = parseInt(localStorage.getItem('platformerHighScore')) || 0;
+      const bestScore = parseInt(
+        localStorage.getItem('platformerBestScore') ||
+        localStorage.getItem('platformerHighScore') ||
+        '0',
+        10
+      ) || 0;
       if (finalScore > bestScore) {
+        localStorage.setItem('platformerBestScore', finalScore);
         localStorage.setItem('platformerHighScore', finalScore);
+      }
+
+      const bestTime = parseInt(localStorage.getItem('platformerBestTime') || '0', 10) || 0;
+      if (!bestTime || totalTime < bestTime) {
+        localStorage.setItem('platformerBestTime', totalTime);
       }
 
       // Victory effect
@@ -1211,14 +1338,16 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
-  endGame(won) {
+  endGame() {
     this.gameOver = true;
 
     this.time.delayedCall(1000, () => {
       this.scene.start('GameOverScene', {
         won: false,
-        time: Date.now() - this.startTime,
-        parts: this.partsCollected
+        time: this.getTotalElapsedTime(),
+        parts: this.partsCollected,
+        score: this.score,
+        level: this.currentLevel
       });
     });
   }

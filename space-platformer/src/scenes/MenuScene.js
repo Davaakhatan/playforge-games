@@ -77,7 +77,7 @@ export default class MenuScene extends Phaser.Scene {
 
     // Controls
     const controls = this.add.text(width / 2, 540,
-      'CONTROLS:\nArrow Keys / WASD - Move & Jump\nCollect all parts to escape!', {
+      'CONTROLS:\nArrow Keys / WASD - Move & Jump\nCollect all parts and clear 11 levels to escape!', {
       fontSize: '16px',
       fontFamily: 'Arial',
       color: '#666666',
@@ -85,17 +85,29 @@ export default class MenuScene extends Phaser.Scene {
     });
     controls.setOrigin(0.5);
 
-    // High score
-    const highScore = localStorage.getItem('platformerHighScore') || 0;
-    const highScoreText = this.add.text(width / 2, 620, `Best Time: ${this.formatTime(highScore)}`, {
-      fontSize: '20px',
-      fontFamily: 'Arial',
-      color: '#ffaa00'
-    });
-    highScoreText.setOrigin(0.5);
+    // Best run stats
+    const bestScore = parseInt(
+      localStorage.getItem('platformerBestScore') ||
+      localStorage.getItem('platformerHighScore') ||
+      '0',
+      10
+    ) || 0;
+    const bestTime = parseInt(localStorage.getItem('platformerBestTime') || '0', 10) || 0;
+    const bestStatsText = this.add.text(
+      width / 2,
+      620,
+      `Best Score: ${bestScore}${bestTime ? `\nFastest Escape: ${this.formatTime(bestTime)}` : ''}`,
+      {
+        fontSize: '20px',
+        fontFamily: 'Arial',
+        color: '#ffaa00',
+        align: 'center'
+      }
+    );
+    bestStatsText.setOrigin(0.5);
 
     // Version
-    this.add.text(width - 16, height - 16, 'v1.0', {
+    this.add.text(width - 16, height - 16, 'v1.1', {
       fontSize: '12px',
       fontFamily: 'Arial',
       color: '#444444'
