@@ -166,7 +166,7 @@ export default class GameOverScene extends Phaser.Scene {
     astronaut.setTint(0x666666);
 
     const statsText = this.add.text(width / 2, 330,
-      `Parts Collected: ${this.partsCollected}\nTime: ${this.formatTime(this.completionTime)}`, {
+      `Level Reached: ${this.finalLevel}\nScore: ${this.finalScore}\nParts Collected: ${this.partsCollected}\nTime: ${this.formatTime(this.completionTime)}`, {
       fontSize: '24px',
       fontFamily: 'Arial',
       color: '#aaaaaa',

@@ -107,6 +107,31 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
+  freezeGameplay() {
+    if (this.bossShootTimer) {
+      this.bossShootTimer.paused = true;
+    }
+
+    if (this.player?.body) {
+      this.player.setVelocity(0, 0);
+      this.player.body.enable = false;
+    }
+
+    if (!this.physics.world.isPaused) {
+      this.physics.world.pause();
+    }
+  }
+
+  showObjectivePrompt(text, color = '#ff6666') {
+    const now = this.time.now;
+    if (this.lastObjectivePromptAt && now - this.lastObjectivePromptAt < 1000) {
+      return;
+    }
+
+    this.lastObjectivePromptAt = now;
+    this.showPowerupText(text, color);
+  }
+
   create() {
     const { width, height } = this.cameras.main;
 
@@ -828,6 +853,8 @@ export default class GameScene extends Phaser.Scene {
   }
 
   collectPowerup(player, powerup) {
+    if (this.gameOver || this.levelComplete) return;
+
     const type = powerup.getData('type');
     powerup.destroy();
     this.playSound('collect', { volume: 0.5 });
@@ -845,7 +872,7 @@ export default class GameScene extends Phaser.Scene {
         this.showPowerupText('SHIELD!', '#00ffff');
         break;
       case 'jump':
-        this.extraJumps = 2;
+        this.extraJumps = 1;
         this.showPowerupText('TRIPLE JUMP!', '#00ff00');
         break;
     }
@@ -853,6 +880,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   hitEnemy(player, enemy) {
+    if (this.gameOver || this.levelComplete) return;
     if (this.player.getData('invincible')) return;
 
     if (this.hasShield) {
@@ -1175,6 +1203,8 @@ export default class GameScene extends Phaser.Scene {
   }
 
   collectPart(_player, part) {
+    if (this.gameOver || this.levelComplete) return;
+
     part.destroy();
     this.partsCollected++;
     this.partsText.setText(`Parts: ${this.partsCollected}/${this.totalParts}`);
@@ -1217,6 +1247,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   hitHazard(_player, _hazard) {
+    if (this.gameOver || this.levelComplete) return;
     if (this.player.getData('invincible')) return;
 
     // Shield absorbs one hit
@@ -1229,6 +1260,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   loseLife() {
+    if (this.gameOver || this.levelComplete) return;
     if (this.player.getData('invincible')) return;
 
     this.lives--;
@@ -1259,10 +1291,16 @@ export default class GameScene extends Phaser.Scene {
   }
 
   reachExit() {
+    if (this.gameOver) return;
     if (this.partsCollected < this.totalParts) return;
     if (this.levelComplete) return;
+    if (this.boss && this.boss.active) {
+      this.showObjectivePrompt('DEFEAT THE BOSS FIRST!', '#ff66ff');
+      return;
+    }
 
     this.levelComplete = true;
+    this.freezeGameplay();
     this.playSound('win', { volume: 0.7 });
 
     const levelTime = this.getLevelElapsedTime();
@@ -1339,12 +1377,16 @@ export default class GameScene extends Phaser.Scene {
   }
 
   endGame() {
+    if (this.gameOver) return;
+
     this.gameOver = true;
+    const totalTime = this.getTotalElapsedTime();
+    this.freezeGameplay();
 
     this.time.delayedCall(1000, () => {
       this.scene.start('GameOverScene', {
         won: false,
-        time: this.getTotalElapsedTime(),
+        time: totalTime,
         parts: this.partsCollected,
         score: this.score,
         level: this.currentLevel
