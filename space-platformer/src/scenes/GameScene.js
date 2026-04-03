@@ -17,15 +17,19 @@ export default class GameScene extends Phaser.Scene {
     this.currentLevel = data?.level || 1;
     this.levelCount = 11;
 
-    // Power-up states - persist across levels
+    // Shield and timed speed can persist across levels
     this.speedBoostExpiresAt = data?.speedBoostExpiresAt || 0;
     this.hasSpeedBoost = Boolean(data?.hasSpeedBoost) && this.speedBoostExpiresAt > Date.now();
     this.hasShield = data?.hasShield || false;
-    this.extraJumps = data?.extraJumps || 0;
+    this.extraJumps = 0;
+    this.bossCharge = 0;
+    this.activeBossCore = null;
+    this.bossCoreSpawnTimer = null;
 
     // Touch control states
     this.touchMoving = false;
     this.touchJumpPressed = false;
+    this.touchAttackPressed = false;
     this.joystickVector = { x: 0 };
   }
 
@@ -74,9 +78,125 @@ export default class GameScene extends Phaser.Scene {
     this.updatePowerupIndicators();
   }
 
+  queueBossCoreSpawn(delay = 1200) {
+    if (this.bossCoreSpawnTimer) {
+      this.bossCoreSpawnTimer.destroy();
+      this.bossCoreSpawnTimer = null;
+    }
+
+    if (!this.boss || !this.boss.active || this.gameOver || this.levelComplete) return;
+
+    this.bossCoreSpawnTimer = this.time.delayedCall(delay, () => {
+      this.bossCoreSpawnTimer = null;
+      this.spawnBossCore();
+    });
+  }
+
+  spawnBossCore(x, y, dropped = false) {
+    if (!this.boss || !this.boss.active || this.gameOver || this.levelComplete) return;
+    if (this.bossCharge > 0) return;
+    if (this.activeBossCore && this.activeBossCore.active) return;
+
+    const spawnX = x ?? Phaser.Math.Clamp(this.boss.x + Phaser.Math.Between(-120, 120), 100, this.cameras.main.width - 100);
+    const spawnY = y ?? Phaser.Math.Clamp(this.boss.y - 80, 100, this.cameras.main.height - 180);
+    const core = this.createPowerup(spawnX, spawnY, 'core');
+    core.setScale(0.75);
+    core.setData('dropped', dropped);
+    this.activeBossCore = core;
+
+    this.showObjectivePrompt(dropped ? 'CORE DROPPED! GRAB IT!' : 'COLLECT THE PLASMA CORE!', '#ff88ff');
+  }
+
+  dropBossCharge() {
+    if (this.bossCharge <= 0 || !this.player || !this.player.active) return;
+
+    this.bossCharge = 0;
+    this.updatePowerupIndicators();
+    this.spawnBossCore(this.player.x, Math.max(120, this.player.y - 40), true);
+  }
+
+  fireBossCharge() {
+    if (this.bossCharge <= 0 || !this.boss || !this.boss.active) return;
+
+    this.bossCharge = 0;
+    this.updatePowerupIndicators();
+
+    const shotOffset = this.player.flipX ? -24 : 24;
+    const shot = this.playerProjectiles.create(this.player.x + shotOffset, this.player.y - 10, 'effect15');
+    shot.setScale(0.45);
+    shot.setTint(0xff88ff);
+    shot.body.setAllowGravity(false);
+    shot.setData('speed', 520);
+    shot.setData('expiresAt', this.time.now + 3000);
+
+    this.playSound('collect', { volume: 0.4 });
+    this.showPowerupText('PLASMA SHOT!', '#ff88ff');
+  }
+
+  resolveBossProjectileHit(projectile) {
+    if (projectile?.active) {
+      projectile.destroy();
+    }
+
+    if (!this.boss || !this.boss.active) return;
+
+    this.damageBoss();
+
+    if (this.boss && this.boss.active) {
+      this.boss.setTint(0xffffff);
+      this.time.delayedCall(120, () => {
+        if (this.boss && this.boss.active) {
+          this.boss.setTint(0xff00ff);
+        }
+      });
+      this.showPowerupText('DIRECT HIT!', '#ff88ff');
+      this.queueBossCoreSpawn(1400);
+    }
+  }
+
+  updateBossProjectiles() {
+    if (!this.playerProjectiles) return;
+
+    this.playerProjectiles.children.iterate((projectile) => {
+      if (!projectile || !projectile.active) return;
+
+      if (!this.boss || !this.boss.active) {
+        projectile.destroy();
+        return;
+      }
+
+      if (this.time.now >= (projectile.getData('expiresAt') || 0)) {
+        projectile.destroy();
+        this.queueBossCoreSpawn(900);
+        return;
+      }
+
+      const dx = this.boss.x - projectile.x;
+      const dy = this.boss.y - projectile.y;
+      const distance = Math.hypot(dx, dy);
+
+      if (distance <= 34) {
+        this.resolveBossProjectileHit(projectile);
+        return;
+      }
+
+      const speed = projectile.getData('speed') || 520;
+      projectile.setVelocity((dx / distance) * speed, (dy / distance) * speed);
+      projectile.setAngle(Phaser.Math.RadToDeg(Math.atan2(dy, dx)) + 90);
+    });
+  }
+
+  resetJumpBoost() {
+    if (!this.extraJumps) return;
+    this.extraJumps = 0;
+    this.updatePowerupIndicators();
+  }
+
   breakShield(message = 'Shield Broken!') {
     this.hasShield = false;
     this.player.clearTint();
+    this.dropBossCharge();
+    this.resetJumpBoost();
     this.updatePowerupIndicators();
     this.player.setData('invincible', true);
     this.player.setAlpha(0.5);
@@ -163,6 +283,7 @@ export default class GameScene extends Phaser.Scene {
       left: Phaser.Input.Keyboard.KeyCodes.A,
       right: Phaser.Input.Keyboard.KeyCodes.D
     });
+    this.attackKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
 
     // Touch controls for mobile
     this.createTouchControls(width, height);
@@ -202,6 +323,7 @@ export default class GameScene extends Phaser.Scene {
     this.hazards = this.physics.add.group();
     this.powerups = this.physics.add.group();
     this.enemies = this.physics.add.group();
+    this.playerProjectiles = this.physics.add.group();
 
     // Ground platform
     this.createPlatform(width / 2, height - 30, 'station1', 3, 0.8);
@@ -271,8 +393,7 @@ export default class GameScene extends Phaser.Scene {
       });
     }
 
-    // Boss on level 5 and 10
-    if ((this.currentLevel === 5 || this.currentLevel === 10) && levelData.boss) {
+    if (levelData.boss) {
       this.createBoss(levelData.boss.x, levelData.boss.y);
     }
 
@@ -762,8 +883,8 @@ export default class GameScene extends Phaser.Scene {
   }
 
   createPowerup(x, y, type) {
-    const textures = { speed: 'effect5', shield: 'effect6', jump: 'effect7' };
-    const colors = { speed: 0xffff00, shield: 0x00ffff, jump: 0x00ff00 };
+    const textures = { speed: 'effect5', shield: 'effect6', jump: 'effect7', core: 'effect15' };
+    const colors = { speed: 0xffff00, shield: 0x00ffff, jump: 0x00ff00, core: 0xff88ff };
 
     const powerup = this.powerups.create(x, y, textures[type] || 'effect5');
     powerup.setScale(0.6);
@@ -779,6 +900,8 @@ export default class GameScene extends Phaser.Scene {
       yoyo: true,
       repeat: -1
     });
+
+    return powerup;
   }
 
   createEnemy(x, y, type, patrol) {
@@ -838,6 +961,14 @@ export default class GameScene extends Phaser.Scene {
       callbackScope: this,
       loop: true
     });
+
+    this.time.delayedCall(500, () => {
+      if (this.boss && this.boss.active && !this.gameOver && !this.levelComplete) {
+        this.showObjectivePrompt('COLLECT A CORE AND PRESS SPACE!', '#ff66ff');
+      }
+    });
+
+    this.queueBossCoreSpawn(900);
   }
 
   bossShoot() {
@@ -856,6 +987,9 @@ export default class GameScene extends Phaser.Scene {
     if (this.gameOver || this.levelComplete) return;
 
     const type = powerup.getData('type');
+    if (powerup === this.activeBossCore) {
+      this.activeBossCore = null;
+    }
     powerup.destroy();
     this.playSound('collect', { volume: 0.5 });
 
@@ -875,20 +1009,23 @@ export default class GameScene extends Phaser.Scene {
         this.extraJumps = 1;
         this.showPowerupText('TRIPLE JUMP!', '#00ff00');
         break;
+      case 'core':
+        this.bossCharge = 1;
+        this.showPowerupText('CORE READY! PRESS SPACE!', '#ff88ff');
+        break;
     }
     this.updatePowerupIndicators();
   }
 
   hitEnemy(player, enemy) {
     if (this.gameOver || this.levelComplete) return;
+
     if (this.player.getData('invincible')) return;
 
     if (this.hasShield) {
       this.breakShield();
 
-      if (enemy.getData('type') === 'boss') {
-        this.damageBoss();
-      } else if (enemy.active) {
+      if (enemy.getData('type') !== 'boss' && enemy.active) {
         enemy.destroy();
       }
 
@@ -900,8 +1037,17 @@ export default class GameScene extends Phaser.Scene {
 
   defeatBoss() {
     if (this.bossShootTimer) this.bossShootTimer.destroy();
+    if (this.bossCoreSpawnTimer) this.bossCoreSpawnTimer.destroy();
     if (this.bossHealthBg) this.bossHealthBg.destroy();
     if (this.bossHealthBar) this.bossHealthBar.destroy();
+    if (this.activeBossCore && this.activeBossCore.active) this.activeBossCore.destroy();
+    this.activeBossCore = null;
+    this.bossCharge = 0;
+    this.updatePowerupIndicators();
+
+    if (this.playerProjectiles) {
+      this.playerProjectiles.clear(true, true);
+    }
 
     // Boss explosion
     this.cameras.main.shake(500, 0.02);
@@ -1035,6 +1181,7 @@ export default class GameScene extends Phaser.Scene {
     if (this.hasSpeedBoost) indicators.push('SPEED');
     if (this.hasShield) indicators.push('SHIELD');
     if (this.extraJumps > 0) indicators.push(`JUMPS+${this.extraJumps}`);
+    if (this.bossCharge > 0) indicators.push('CORE READY');
     this.powerupIndicators.setText(indicators.join(' | '));
   }
 
@@ -1070,6 +1217,38 @@ export default class GameScene extends Phaser.Scene {
     jumpLabel.setOrigin(0.5);
     jumpLabel.setScrollFactor(0);
     jumpLabel.setDepth(102);
+
+    if (this.boss) {
+      this.attackButton = this.add.circle(width - 200, height - 150, 40, 0xaa33ff, 0.6);
+      this.attackButton.setStrokeStyle(3, 0xff88ff);
+      this.attackButton.setScrollFactor(0);
+      this.attackButton.setDepth(100);
+      this.attackButton.setInteractive();
+
+      const attackLabel = this.add.text(width - 200, height - 150, 'FIRE', {
+        fontSize: '16px',
+        fontFamily: 'Arial',
+        color: '#ffffff'
+      });
+      attackLabel.setOrigin(0.5);
+      attackLabel.setScrollFactor(0);
+      attackLabel.setDepth(102);
+
+      this.attackButton.on('pointerdown', () => {
+        this.touchAttackPressed = true;
+        this.attackButton.setFillStyle(0xcc55ff);
+      });
+
+      this.attackButton.on('pointerup', () => {
+        this.touchAttackPressed = false;
+        this.attackButton.setFillStyle(0xaa33ff, 0.6);
+      });
+
+      this.attackButton.on('pointerout', () => {
+        this.touchAttackPressed = false;
+        this.attackButton.setFillStyle(0xaa33ff, 0.6);
+      });
+    }
 
     // Joystick touch handling
     this.input.on('pointerdown', (pointer) => {
@@ -1120,6 +1299,8 @@ export default class GameScene extends Phaser.Scene {
   update() {
     if (this.gameOver || this.levelComplete) return;
 
+    this.updateBossProjectiles();
+
     // Update timer
     const elapsed = this.getTotalElapsedTime();
     const seconds = Math.floor(elapsed / 1000);
@@ -1169,6 +1350,7 @@ export default class GameScene extends Phaser.Scene {
     // Keyboard jump
     const keyboardJump = Phaser.Input.Keyboard.JustDown(this.cursors.up) ||
                          Phaser.Input.Keyboard.JustDown(this.wasd.up);
+    const keyboardAttack = Phaser.Input.Keyboard.JustDown(this.attackKey);
 
     // Touch jump (only trigger once per press)
     const touchJump = this.touchJumpPressed && !this.player.getData('touchJumpConsumed');
@@ -1188,6 +1370,14 @@ export default class GameScene extends Phaser.Scene {
           this.player.setData('airJumpsUsed', airJumpsUsed + 1);
           this.playSound('jump', { volume: 0.2 });
         }
+      }
+    }
+
+    if (keyboardAttack || this.touchAttackPressed) {
+      this.fireBossCharge();
+      this.touchAttackPressed = false;
+      if (this.attackButton) {
+        this.attackButton.setFillStyle(0xaa33ff, 0.6);
       }
     }
 
@@ -1263,6 +1453,8 @@ export default class GameScene extends Phaser.Scene {
     if (this.gameOver || this.levelComplete) return;
     if (this.player.getData('invincible')) return;
 
+    this.dropBossCharge();
+    this.resetJumpBoost();
     this.lives--;
     this.livesText.setText(`Lives: ${this.lives}`);
     this.playSound('hurt', { volume: 0.5 });
@@ -1335,8 +1527,7 @@ export default class GameScene extends Phaser.Scene {
           elapsedBeforeLevel: totalTime,
           hasSpeedBoost: this.hasSpeedBoost,
           speedBoostExpiresAt: this.speedBoostExpiresAt,
-          hasShield: this.hasShield,
-          extraJumps: this.extraJumps
+          hasShield: this.hasShield
         });
       });
     } else {

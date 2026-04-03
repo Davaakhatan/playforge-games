@@ -77,7 +77,7 @@ export default class MenuScene extends Phaser.Scene {
 
     // Controls
     const controls = this.add.text(width / 2, 540,
-      'CONTROLS:\nArrow Keys / WASD - Move & Jump\nCollect all parts and clear 11 levels to escape!', {
+      'CONTROLS:\nArrow Keys / WASD - Move & Jump\nSpace - Fire plasma core in boss fights\nCollect all parts and clear 11 levels to escape!', {
       fontSize: '16px',
       fontFamily: 'Arial',
       color: '#666666',
