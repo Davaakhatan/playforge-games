@@ -1,0 +1,17 @@
+{
+  "name": "drop-dive",
+  "version": "1.0.0",
+  "description": "Drop Dive - a lane-swap descent arcade game for Playforge",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "phaser": "^3.70.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.2"
+  }
+}
