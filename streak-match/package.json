@@ -1,0 +1,17 @@
+{
+  "name": "streak-match",
+  "version": "1.0.0",
+  "description": "Streak Match - a study-first matching game for Playforge",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "phaser": "^3.70.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.2"
+  }
+}
