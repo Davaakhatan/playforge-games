@@ -124,7 +124,7 @@ export default class MenuScene extends Phaser.Scene {
   }
 
   createDistrictRoute() {
-    this.createPanel(80, 322, 1440, 192, COLORS.panelGlass);
+    this.createPanel(80, 322, 1440, 206, COLORS.panelGlass);
     this.add.text(116, 350, 'Campaign Route', {
       fontFamily: '"Black Ops One", "Arial Black", sans-serif',
       fontSize: '40px',
@@ -133,19 +133,19 @@ export default class MenuScene extends Phaser.Scene {
 
     DISTRICTS.forEach((district, index) => {
       const x = 116 + index * 268;
-      this.add.rectangle(x, 402, 252, 88, 0x111b15).setOrigin(0, 0).setStrokeStyle(2, COLORS.line, 1);
-      this.add.rectangle(x, 402, 14, 88, district.color).setOrigin(0, 0);
-      const districtName = this.add.text(x + 28, 424, district.name, {
+      this.add.rectangle(x, 398, 252, 104, 0x111b15).setOrigin(0, 0).setStrokeStyle(2, COLORS.line, 1);
+      this.add.rectangle(x, 398, 14, 104, district.color).setOrigin(0, 0);
+      const districtName = this.add.text(x + 28, 418, district.name, {
         fontFamily: '"Black Ops One", "Arial Black", sans-serif',
         fontSize: '30px',
         color: COLORS.text
       });
-      const waveText = this.add.text(x + 28, 456, `Waves ${district.waves}`, {
+      const waveText = this.add.text(x + 28, 450, `Waves ${district.waves}`, {
         fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
         fontSize: '18px',
         color: Phaser.Display.Color.IntegerToColor(district.color).rgba
       });
-      const noteText = this.add.text(x + 28, 470, district.note, {
+      const noteText = this.add.text(x + 28, 472, district.note, {
         fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
         fontSize: '14px',
         color: COLORS.soft,
@@ -154,7 +154,7 @@ export default class MenuScene extends Phaser.Scene {
 
       fitText(districtName, { width: 206, height: 28, minSize: 20, maxSize: 26 });
       fitText(waveText, { width: 100, height: 18, minSize: 13, maxSize: 18 });
-      fitText(noteText, { width: 204, height: 30, minSize: 11, maxSize: 14 });
+      fitText(noteText, { width: 204, height: 24, minSize: 11, maxSize: 14 });
     });
   }
 
