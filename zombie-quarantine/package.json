@@ -1,0 +1,17 @@
+{
+  "name": "zombie-quarantine",
+  "version": "1.0.0",
+  "description": "Zombie Quarantine - a 2D wave survival shooter for Playforge",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "phaser": "^3.70.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.2"
+  }
+}
