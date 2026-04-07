@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import DeadAudio from '../utils/DeadAudio.js';
+import { fitText } from '../utils/fitText.js';
 
 const COLORS = {
   bg: 0x070d0a,
@@ -15,7 +16,7 @@ const COLORS = {
   blue: 0x72c6ff
 };
 
-const DISTRICT_NAMES = ['South Fence', 'Fuel Yard', 'Clinic Block', 'Extraction Pad'];
+const DISTRICT_NAMES = ['South Fence', 'Apartment Row', 'Clinic Street', 'Fuel Yard', 'Extraction Roof'];
 
 export default class ResultsScene extends Phaser.Scene {
   constructor() {
@@ -54,7 +55,7 @@ export default class ResultsScene extends Phaser.Scene {
           ? 'LINE BENT'
           : 'YARD LOST';
 
-    this.add.text(152, 104, headline, {
+    const headlineText = this.add.text(152, 104, headline, {
       fontFamily: '"Black Ops One", "Arial Black", sans-serif',
       fontSize: '64px',
       color: this.summary.won ? '#f4f8f2' : '#ffd2bf'
@@ -64,7 +65,7 @@ export default class ResultsScene extends Phaser.Scene {
       ? 'The pad cleared. The convoy got out.'
       : `Run ended in ${this.summary.districtName}.`;
 
-    this.add.text(156, 190, `${routeLine} Wave ${this.summary.wave} | Score ${this.summary.score.toLocaleString()} | Kills ${this.summary.kills}`, {
+    const routeText = this.add.text(156, 190, `${routeLine} Wave ${this.summary.wave} | Score ${this.summary.score.toLocaleString()} | Kills ${this.summary.kills}`, {
       fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
       fontSize: '24px',
       color: '#dbe6d8',
@@ -73,6 +74,9 @@ export default class ResultsScene extends Phaser.Scene {
 
     this.add.image(1310, 180, 'kenney-characters', 'survivor1_machine.png').setScale(2.4).setRotation(-0.24);
     this.add.image(1392, 178, 'kenney-characters', 'zoimbie1_machine.png').setScale(2.2).setRotation(0.2).setTint(0x9ac16f);
+
+    fitText(headlineText, { width: 1000, height: 72, minSize: 42, maxSize: 64 });
+    fitText(routeText, { width: 1080, height: 42, minSize: 18, maxSize: 24 });
   }
 
   createStats() {
@@ -94,7 +98,7 @@ export default class ResultsScene extends Phaser.Scene {
 
     cards.forEach((card) => this.createStatCard(card.x, card.y, 198, 96, card.label, card.value));
 
-    this.add.text(
+    const noteText = this.add.text(
       148,
       634,
       this.summary.won
@@ -108,6 +112,8 @@ export default class ResultsScene extends Phaser.Scene {
         lineSpacing: 6
       }
     );
+
+    fitText(noteText, { width: 660, height: 64, minSize: 16, maxSize: 20 });
   }
 
   createCampaignPanel() {
@@ -120,34 +126,38 @@ export default class ResultsScene extends Phaser.Scene {
 
     DISTRICT_NAMES.forEach((name, index) => {
       const reached = this.summary.wave >= index * 3 + 1;
-      const cleared = this.summary.wave >= (index + 1) * 3 || (this.summary.won && index === 3);
+      const cleared = this.summary.wave >= (index + 1) * 3 || (this.summary.won && index === DISTRICT_NAMES.length - 1);
       const fill = cleared ? 0x1c3625 : reached ? 0x26321e : 0x101712;
       const accent = cleared ? COLORS.acid : reached ? COLORS.sand : COLORS.line;
       const x = 924;
-      const y = 390 + index * 72;
+      const y = 382 + index * 56;
 
-      this.add.rectangle(x, y, 528, 56, fill).setOrigin(0, 0).setStrokeStyle(2, accent, 1);
-      this.add.rectangle(x, y, 14, 56, accent).setOrigin(0, 0);
-      this.add.text(x + 28, y + 10, name, {
+      this.add.rectangle(x, y, 528, 48, fill).setOrigin(0, 0).setStrokeStyle(2, accent, 1);
+      this.add.rectangle(x, y, 12, 48, accent).setOrigin(0, 0);
+      const districtName = this.add.text(x + 24, y + 8, name, {
         fontFamily: '"Black Ops One", "Arial Black", sans-serif',
-        fontSize: '28px',
+        fontSize: '24px',
         color: COLORS.text
       });
-      this.add.text(x + 278, y + 15, cleared ? 'CLEARED' : reached ? 'REACHED' : 'LOCKED', {
+      const districtState = this.add.text(x + 282, y + 13, cleared ? 'CLEARED' : reached ? 'REACHED' : 'LOCKED', {
         fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
-        fontSize: '18px',
+        fontSize: '16px',
         color: cleared ? '#c1ffd2' : reached ? '#ffe29d' : COLORS.soft
       });
-      this.add.text(x + 386, y + 15, `Boss ${index + 1}`, {
+      const districtBoss = this.add.text(x + 392, y + 13, `Boss ${index + 1}`, {
         fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
-        fontSize: '18px',
+        fontSize: '16px',
         color: COLORS.soft
       });
+
+      fitText(districtName, { width: 242, height: 24, minSize: 18, maxSize: 24 });
+      fitText(districtState, { width: 94, height: 16, minSize: 12, maxSize: 16, wrap: false });
+      fitText(districtBoss, { width: 92, height: 16, minSize: 12, maxSize: 16, wrap: false });
     });
 
-    this.add.text(
+    const routeSummary = this.add.text(
       924,
-      686,
+      672,
       this.summary.won
         ? 'Campaign complete. Replay for cleaner chains, stronger boss times, and a better evac score.'
         : `Deepest district: ${this.summary.districtName}. Best route record remains wave ${this.summary.bestWave}.`,
@@ -158,6 +168,8 @@ export default class ResultsScene extends Phaser.Scene {
         wordWrap: { width: 510 }
       }
     );
+
+    fitText(routeSummary, { width: 510, height: 52, minSize: 16, maxSize: 20 });
   }
 
   createActions() {
@@ -174,16 +186,18 @@ export default class ResultsScene extends Phaser.Scene {
 
   createStatCard(x, y, width, height, label, value) {
     this.add.rectangle(x, y, width, height, 0x111a14).setOrigin(0, 0).setStrokeStyle(2, COLORS.line, 1);
-    this.add.text(x + 16, y + 10, label, {
+    const labelText = this.add.text(x + 16, y + 10, label, {
       fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
       fontSize: '16px',
       color: COLORS.soft
     });
-    this.add.text(x + 16, y + 36, value, {
+    const valueText = this.add.text(x + 16, y + 36, value, {
       fontFamily: '"Black Ops One", "Arial Black", sans-serif',
       fontSize: '38px',
       color: COLORS.text
     });
+    fitText(labelText, { width: width - 32, height: 16, minSize: 12, maxSize: 16 });
+    fitText(valueText, { width: width - 32, height: 38, minSize: 20, maxSize: 38 });
   }
 
   createPanel(x, y, width, height, fill) {
@@ -211,18 +225,21 @@ export default class ResultsScene extends Phaser.Scene {
       fontSize: '28px',
       color: palette.text
     }).setOrigin(0.5);
+    const textBaseY = y + height / 2 + 2;
+    text.setY(textBaseY);
+    fitText(text, { width: width - 28, height: height - 14, minSize: 16, maxSize: 28, wrap: false });
 
     const zone = this.add.zone(x, y, width, height).setOrigin(0, 0).setInteractive({ useHandCursor: true });
     zone.on('pointerdown', onClick);
     zone.on('pointerover', () => {
       button.y = y - 2;
-      text.y = y + height / 2 - 2;
+      text.y = textBaseY - 2;
     });
     zone.on('pointerout', () => {
       button.y = y;
-      text.y = y + height / 2;
+      text.y = textBaseY;
     });
 
-    return { shadow, button, text, zone };
+    return { shadow, button, text, zone, textBaseY };
   }
 }

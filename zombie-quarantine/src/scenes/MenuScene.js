@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import DeadAudio from '../utils/DeadAudio.js';
 import { loadProfile } from '../utils/profile.js';
+import { fitText } from '../utils/fitText.js';
 
 const COLORS = {
   bg: 0x070d0a,
@@ -18,9 +19,10 @@ const COLORS = {
 
 const DISTRICTS = [
   { name: 'South Fence', waves: '1-3', note: 'Hold the breach and lock the first gate.', color: 0xff8f59 },
-  { name: 'Fuel Yard', waves: '4-6', note: 'Bait packs into tanker blasts.', color: 0xf5cc6b },
-  { name: 'Clinic Block', waves: '7-9', note: 'Spitters and hazmats swamp the route.', color: 0x72c6ff },
-  { name: 'Extraction Pad', waves: '10-12', note: 'Break the final push and lift out.', color: 0x52d47b }
+  { name: 'Apartment Row', waves: '4-6', note: 'Sweep the courtyards and choke the stair surge.', color: 0xc7d77b },
+  { name: 'Clinic Street', waves: '7-9', note: 'Spitters and hazmats swamp the route.', color: 0x72c6ff },
+  { name: 'Fuel Yard', waves: '10-12', note: 'Bait packs into tanker blasts.', color: 0xf5cc6b },
+  { name: 'Extraction Roof', waves: '13-15', note: 'Hold the roof long enough to lift out.', color: 0x52d47b }
 ];
 
 export default class MenuScene extends Phaser.Scene {
@@ -73,20 +75,20 @@ export default class MenuScene extends Phaser.Scene {
     this.createPanel(80, 74, 780, 224, COLORS.panel);
     this.createPanel(890, 74, 630, 224, COLORS.panelSoft);
 
-    this.add.text(116, 102, 'ZOMBIE QUARANTINE', {
+    const title = this.add.text(116, 102, 'ZOMBIE QUARANTINE', {
       fontFamily: '"Black Ops One", "Arial Black", sans-serif',
       fontSize: '68px',
       color: COLORS.text
     });
 
-    this.add.text(118, 192, 'A four-district survival campaign inside a collapsing lockdown yard.', {
+    const intro = this.add.text(118, 192, 'A five-district survival campaign through a collapsing quarantine route.', {
       fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
       fontSize: '28px',
       color: '#dbe6d8',
       wordWrap: { width: 680 }
     });
 
-    this.add.text(118, 246, 'Twelve waves. Four boss checkpoints. Reach the extraction pad before the fence line disappears.', {
+    const subcopy = this.add.text(118, 238, 'Fifteen waves. Five boss checkpoints. Push from the street breach to the extraction roof before the route dies.', {
       fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
       fontSize: '20px',
       color: COLORS.soft,
@@ -99,10 +101,10 @@ export default class MenuScene extends Phaser.Scene {
       color: COLORS.text
     });
 
-    this.createStatCard(924, 166, 166, 78, 'BEST WAVE', `${this.profile.stats.bestWave}`);
-    this.createStatCard(1110, 166, 166, 78, 'BEST SCORE', `${this.profile.stats.bestScore.toLocaleString()}`);
-    this.createStatCard(924, 254, 166, 78, 'RUNS', `${this.profile.stats.runs}`);
-    this.createStatCard(1110, 254, 166, 78, 'EVACS', `${this.profile.stats.wins ?? 0}`);
+    this.createStatCard(924, 154, 150, 64, 'BEST WAVE', `${this.profile.stats.bestWave}`);
+    this.createStatCard(1092, 154, 150, 64, 'BEST SCORE', `${this.profile.stats.bestScore.toLocaleString()}`);
+    this.createStatCard(924, 226, 150, 64, 'RUNS', `${this.profile.stats.runs}`);
+    this.createStatCard(1092, 226, 150, 64, 'EVACS', `${this.profile.stats.wins ?? 0}`);
 
     this.audioButton = this.createButton(1366, 100, 120, 44, 'AUDIO', () => {
       this.audioSystem.toggleMute();
@@ -111,10 +113,14 @@ export default class MenuScene extends Phaser.Scene {
     }, 'secondary');
     this.refreshMuteLabel();
 
-    this.add.rectangle(1370, 230, 118, 114, 0x132018, 0.7).setStrokeStyle(2, COLORS.line, 1);
-    this.add.image(1350, 246, 'kenney-characters', 'survivor1_machine.png').setScale(2.35).setRotation(-0.22);
-    this.add.image(1420, 216, 'kenney-characters', 'zoimbie1_machine.png').setScale(2.25).setRotation(0.24).setTint(0x9fcb74);
-    this.add.image(1452, 262, 'kenney-characters', 'zoimbie1_silencer.png').setScale(1.92).setRotation(0.1).setTint(0xcddf75);
+    this.add.rectangle(1372, 232, 132, 114, 0x132018, 0.7).setStrokeStyle(2, COLORS.line, 1);
+    this.add.image(1342, 246, 'kenney-characters', 'survivor1_machine.png').setScale(1.88).setRotation(-0.22);
+    this.add.image(1402, 220, 'kenney-characters', 'zoimbie1_machine.png').setScale(1.72).setRotation(0.24).setTint(0x9fcb74);
+    this.add.image(1430, 256, 'kenney-characters', 'zoimbie1_silencer.png').setScale(1.46).setRotation(0.1).setTint(0xcddf75);
+
+    fitText(title, { width: 700, height: 72, minSize: 50, maxSize: 68 });
+    fitText(intro, { width: 680, height: 54, minSize: 22, maxSize: 28 });
+    fitText(subcopy, { width: 680, height: 44, minSize: 16, maxSize: 20 });
   }
 
   createDistrictRoute() {
@@ -126,25 +132,29 @@ export default class MenuScene extends Phaser.Scene {
     });
 
     DISTRICTS.forEach((district, index) => {
-      const x = 116 + index * 336;
-      this.add.rectangle(x, 410, 304, 78, 0x111b15).setOrigin(0, 0).setStrokeStyle(2, COLORS.line, 1);
-      this.add.rectangle(x, 410, 14, 78, district.color).setOrigin(0, 0);
-      this.add.text(x + 28, 424, district.name, {
+      const x = 116 + index * 268;
+      this.add.rectangle(x, 402, 252, 88, 0x111b15).setOrigin(0, 0).setStrokeStyle(2, COLORS.line, 1);
+      this.add.rectangle(x, 402, 14, 88, district.color).setOrigin(0, 0);
+      const districtName = this.add.text(x + 28, 424, district.name, {
         fontFamily: '"Black Ops One", "Arial Black", sans-serif',
         fontSize: '30px',
         color: COLORS.text
       });
-      this.add.text(x + 28, 456, `Waves ${district.waves}`, {
+      const waveText = this.add.text(x + 28, 456, `Waves ${district.waves}`, {
         fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
         fontSize: '18px',
         color: Phaser.Display.Color.IntegerToColor(district.color).rgba
       });
-      this.add.text(x + 124, 452, district.note, {
+      const noteText = this.add.text(x + 28, 470, district.note, {
         fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
-        fontSize: '16px',
+        fontSize: '14px',
         color: COLORS.soft,
-        wordWrap: { width: 160 }
+        wordWrap: { width: 204 }
       });
+
+      fitText(districtName, { width: 206, height: 28, minSize: 20, maxSize: 26 });
+      fitText(waveText, { width: 100, height: 18, minSize: 13, maxSize: 18 });
+      fitText(noteText, { width: 204, height: 30, minSize: 11, maxSize: 14 });
     });
   }
 
@@ -158,7 +168,7 @@ export default class MenuScene extends Phaser.Scene {
       color: COLORS.text
     });
 
-    this.add.text(
+    const controls = this.add.text(
       118,
       634,
       [
@@ -182,14 +192,14 @@ export default class MenuScene extends Phaser.Scene {
       color: COLORS.text
     });
 
-    this.add.text(
+    const systems = this.add.text(
       824,
       634,
       [
         'Every cleared wave drafts a new upgrade.',
-        'Runner rushes, spore leaks, and supply windows change the pressure.',
+        'Runner rushes, siren pulls, spore leaks, and supply windows change the pressure.',
         'Bosses arrive at each district gate.',
-        'Escort drones, armor, fire-can gel, and overkill chains turn a clean run into a monster score.'
+        'Escort drones, armor, adrenaline shots, fire-can gel, and overkill chains turn a clean run into a monster score.'
       ].join('\n'),
       {
         fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
@@ -199,15 +209,18 @@ export default class MenuScene extends Phaser.Scene {
         wordWrap: { width: 646 }
       }
     );
+
+    fitText(controls, { width: 600, height: 116, minSize: 18, maxSize: 22 });
+    fitText(systems, { width: 646, height: 118, minSize: 16, maxSize: 20 });
   }
 
   createFooter() {
     this.createPanel(80, 786, 1440, 84, COLORS.panel);
 
-    this.add.text(
+    const objective = this.add.text(
       116,
       814,
-      'Objective: survive through wave 12, clear four district bosses, and make the extraction pad before the yard fully collapses.',
+      'Objective: survive through wave 15, clear five district bosses, and make the extraction roof before the city route fully collapses.',
       {
         fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
         fontSize: '20px',
@@ -216,7 +229,9 @@ export default class MenuScene extends Phaser.Scene {
       }
     );
 
-    this.startButton = this.createButton(1100, 802, 260, 52, 'START CAMPAIGN', () => {
+    fitText(objective, { width: 760, height: 36, minSize: 16, maxSize: 20 });
+
+    this.startButton = this.createButton(1084, 802, 292, 52, 'START CAMPAIGN', () => {
       this.audioSystem.click();
       this.scene.start('IntroScene');
     }, 'primary');
@@ -224,16 +239,18 @@ export default class MenuScene extends Phaser.Scene {
 
   createStatCard(x, y, width, height, label, value) {
     this.add.rectangle(x, y, width, height, 0x111a14).setOrigin(0, 0).setStrokeStyle(2, COLORS.line, 1);
-    this.add.text(x + 16, y + 12, label, {
-        fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
+    const labelText = this.add.text(x + 16, y + 12, label, {
+      fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
       fontSize: '16px',
       color: COLORS.soft
     });
-    this.add.text(x + 16, y + 34, value, {
+    const valueText = this.add.text(x + 16, y + 34, value, {
       fontFamily: '"Black Ops One", "Arial Black", sans-serif',
       fontSize: '30px',
       color: COLORS.text
     });
+    fitText(labelText, { width: width - 32, height: 16, minSize: 12, maxSize: 16 });
+    fitText(valueText, { width: width - 32, height: 34, minSize: 18, maxSize: 30 });
   }
 
   createPanel(x, y, width, height, fill) {
@@ -261,25 +278,42 @@ export default class MenuScene extends Phaser.Scene {
       fontSize: style === 'secondary' ? '24px' : '28px',
       color: palette.text
     }).setOrigin(0.5);
+    const textBaseY = y + height / 2 + (style === 'secondary' ? 1 : 2);
+    text.setY(textBaseY);
+    fitText(text, {
+      width: width - 28,
+      height: height - 14,
+      minSize: 14,
+      maxSize: style === 'secondary' ? 24 : 28,
+      wrap: false
+    });
 
     const zone = this.add.zone(x, y, width, height).setOrigin(0, 0).setInteractive({ useHandCursor: true });
     zone.on('pointerdown', onClick);
     zone.on('pointerover', () => {
       button.y = y - 2;
-      text.y = y + height / 2 - 2;
+      text.y = textBaseY - 2;
     });
     zone.on('pointerout', () => {
       button.y = y;
-      text.y = y + height / 2;
+      text.y = textBaseY;
     });
 
-    return { shadow, button, text, zone };
+    return { shadow, button, text, zone, textBaseY, width, height, style };
   }
 
   refreshMuteLabel() {
     const label = this.audioSystem.isMuted() ? 'MUTED' : 'AUDIO';
     if (this.audioButton) {
       this.audioButton.text.setText(label);
+      fitText(this.audioButton.text, {
+        width: this.audioButton.width - 28,
+        height: this.audioButton.height - 14,
+        minSize: 14,
+        maxSize: 24,
+        wrap: false
+      });
+      this.audioButton.text.setY(this.audioButton.textBaseY);
     }
   }
 }

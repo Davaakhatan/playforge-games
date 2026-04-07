@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import DeadAudio from '../utils/DeadAudio.js';
 import { applyRunResult, loadProfile, saveProfile } from '../utils/profile.js';
+import { fitText } from '../utils/fitText.js';
 
 const COLORS = {
   bg: 0x09110c,
@@ -20,7 +21,7 @@ const COLORS = {
 };
 
 const ARENA = new Phaser.Geom.Rectangle(120, 148, 1360, 604);
-const CAMPAIGN_WAVES = 12;
+const CAMPAIGN_WAVES = 15;
 
 const DISTRICTS = [
   {
@@ -49,34 +50,33 @@ const DISTRICTS = [
     }
   },
   {
-    id: 'fuel-yard',
-    name: 'Fuel Yard',
+    id: 'apartment-row',
+    name: 'Apartment Row',
     range: '4-6',
-    story: 'Tankers are burning. Every barrel is either a route or a bomb.',
-    objective: 'Hold the tanker yard and turn chain blasts into breathing room.',
-    floorTint: 0x866f5e,
-    overlayTint: 0x8b785f,
-    bias: { runner: 14, spitter: 0, hazmat: 6, brute: 4, crawler: 10 },
+    story: 'Courtyards and stairwells turn the block into a funnel. Packs drop off balconies and slam the alley mouth.',
+    objective: 'Clear the apartment lane and stop the surge pouring out of the access stair.',
+    floorTint: 0x6d7a6c,
+    overlayTint: 0x819087,
+    bias: { runner: 12, spitter: 0, hazmat: 0, brute: 3, crawler: 18 },
     layout: {
       barricades: [
-        [296, 286],
-        [650, 236],
-        [1020, 240],
-        [1230, 474],
-        [762, 596]
+        [288, 232],
+        [288, 646],
+        [640, 240],
+        [966, 586],
+        [1240, 344]
       ],
       barrels: [
-        [424, 458],
-        [598, 516],
-        [876, 378],
-        [1080, 620],
-        [1280, 376]
+        [470, 442],
+        [736, 326],
+        [864, 618],
+        [1118, 468]
       ]
     }
   },
   {
-    id: 'clinic-block',
-    name: 'Clinic Block',
+    id: 'clinic-street',
+    name: 'Clinic Street',
     range: '7-9',
     story: 'The triage wing is full of leaks. Safe angles disappear under acid.',
     objective: 'Punch through spit lanes and keep the clinic road from collapsing.',
@@ -101,11 +101,37 @@ const DISTRICTS = [
     }
   },
   {
-    id: 'extraction-pad',
-    name: 'Extraction Pad',
+    id: 'fuel-yard',
+    name: 'Fuel Yard',
     range: '10-12',
-    story: 'The convoy only lifts once. Clear the pad before the last breaker swarm arrives.',
-    objective: 'Hold the extraction pad through the final boss gate.',
+    story: 'Tankers are burning. Every blast buys space, but one bad lane turns the whole depot into a trap.',
+    objective: 'Hold the tanker yard and chain explosions to keep the route open.',
+    floorTint: 0x866f5e,
+    overlayTint: 0x8b785f,
+    bias: { runner: 10, spitter: 4, hazmat: 10, brute: 10, crawler: 8 },
+    layout: {
+      barricades: [
+        [296, 286],
+        [650, 236],
+        [1020, 240],
+        [1230, 474],
+        [762, 596]
+      ],
+      barrels: [
+        [424, 458],
+        [598, 516],
+        [876, 378],
+        [1080, 620],
+        [1280, 376]
+      ]
+    }
+  },
+  {
+    id: 'extraction-roof',
+    name: 'Extraction Roof',
+    range: '13-15',
+    story: 'The helicopter only lands once. Clear the roof, break the final push, and hold the lights until the convoy lifts.',
+    objective: 'Hold the rooftop pad through the last breaker wave and secure extraction.',
     floorTint: 0x819a83,
     overlayTint: 0x8fa88d,
     bias: { runner: 12, spitter: 10, hazmat: 12, brute: 18, crawler: 12 },
@@ -186,6 +212,17 @@ const WAVE_EVENTS = [
       scene.spawnBudget += 3;
       scene.eventBias.brute += 16;
       scene.waveBonus += 145;
+    }
+  },
+  {
+    id: 'alarm',
+    label: 'Alarm Trip',
+    desc: 'Car alarms drag more infected into the lane.',
+    apply(scene) {
+      scene.spawnBudget += 2;
+      scene.eventBias.runner += 14;
+      scene.eventBias.spitter += 8;
+      scene.waveBonus += 120;
     }
   }
 ];
@@ -305,6 +342,16 @@ const UPGRADE_DEFS = [
       scene.comboWindow += 300;
       scene.chainBonus += 0.2;
     }
+  },
+  {
+    id: 'stims',
+    label: 'Adrenaline Shot',
+    desc: 'Sprint speed climbs and dash invulnerability lasts longer.',
+    max: 3,
+    apply(scene) {
+      scene.moveSpeed += 18;
+      scene.dashInvulnMs += 40;
+    }
   }
 ];
 
@@ -325,6 +372,7 @@ export default class GameScene extends Phaser.Scene {
     this.longestCombo = 0;
     this.maxHealth = 6;
     this.health = 6;
+    this.moveSpeed = 240;
     this.fireRate = 220;
     this.bulletSpeed = 860;
     this.bulletDamage = 28;
@@ -334,6 +382,7 @@ export default class GameScene extends Phaser.Scene {
     this.lastShotAt = -9999;
     this.dashCooldown = 1300;
     this.dashPower = 520;
+    this.dashInvulnMs = 220;
     this.lastDashAt = -9999;
     this.invulnerableUntil = 0;
     this.canCooldown = 7000;
@@ -419,10 +468,11 @@ export default class GameScene extends Phaser.Scene {
     this.add.rectangle(800, 52, 1440, 88, COLORS.panel).setStrokeStyle(2, COLORS.line, 1);
     this.add.rectangle(800, 846, 1440, 94, COLORS.panel).setStrokeStyle(2, COLORS.line, 1);
 
-    this.add.rectangle(252, 52, 258, 58, COLORS.panelSoft).setStrokeStyle(2, COLORS.line, 1);
-    this.add.rectangle(560, 52, 230, 58, COLORS.panelSoft).setStrokeStyle(2, COLORS.line, 1);
-    this.add.rectangle(832, 52, 198, 58, COLORS.panelSoft).setStrokeStyle(2, COLORS.line, 1);
-    this.add.rectangle(1122, 52, 360, 58, COLORS.panelSoft).setStrokeStyle(2, COLORS.line, 1);
+    this.add.rectangle(244, 52, 244, 58, COLORS.panelSoft).setStrokeStyle(2, COLORS.line, 1);
+    this.add.rectangle(500, 52, 210, 58, COLORS.panelSoft).setStrokeStyle(2, COLORS.line, 1);
+    this.add.rectangle(724, 52, 190, 58, COLORS.panelSoft).setStrokeStyle(2, COLORS.line, 1);
+    this.add.rectangle(928, 52, 170, 58, COLORS.panelSoft).setStrokeStyle(2, COLORS.line, 1);
+    this.add.rectangle(1174, 52, 300, 58, COLORS.panelSoft).setStrokeStyle(2, COLORS.line, 1);
 
     this.waveText = this.add.text(136, 20, 'Wave 1', {
       fontFamily: '"Black Ops One", "Arial Black", "Trebuchet MS", sans-serif',
@@ -434,38 +484,38 @@ export default class GameScene extends Phaser.Scene {
       fontSize: '17px',
       color: COLORS.soft
     });
-    this.timerText = this.add.text(452, 26, '00.0s', {
+    this.timerText = this.add.text(420, 26, '00.0s', {
       fontFamily: '"Black Ops One", "Arial Black", "Trebuchet MS", sans-serif',
       fontSize: '34px',
       color: '#fac752'
     });
-    this.scoreText = this.add.text(720, 26, '0', {
+    this.scoreText = this.add.text(650, 26, '0', {
       fontFamily: '"Black Ops One", "Arial Black", "Trebuchet MS", sans-serif',
       fontSize: '34px',
       color: '#2ad47b'
     });
-    this.healthText = this.add.text(930, 22, 'HP 6/6', {
+    this.healthText = this.add.text(858, 22, 'HP 6/6', {
       fontFamily: '"Black Ops One", "Arial Black", "Trebuchet MS", sans-serif',
       fontSize: '28px',
       color: COLORS.text
     });
-    this.chainText = this.add.text(930, 50, 'CHAIN x0', {
+    this.chainText = this.add.text(858, 50, 'CHAIN x0', {
       fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
       fontSize: '17px',
       color: '#69c6ff'
     });
-    this.eventText = this.add.text(1014, 18, 'Calm Window', {
+    this.eventText = this.add.text(1040, 18, 'Calm Window', {
       fontFamily: '"Black Ops One", "Arial Black", "Trebuchet MS", sans-serif',
       fontSize: '22px',
       color: '#fac752'
     });
-    this.objectiveText = this.add.text(1014, 46, '', {
+    this.objectiveText = this.add.text(1040, 44, '', {
       fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
       fontSize: '14px',
       color: '#dbe6d8',
-      wordWrap: { width: 310 }
+      wordWrap: { width: 264 }
     });
-    this.audioButton = this.createHudButton(1362, 18, 104, 44, 'AUDIO', () => {
+    this.audioButton = this.createHudButton(1352, 18, 120, 44, 'AUDIO', () => {
       this.audioSystem.toggleMute();
       this.refreshHud();
     });
@@ -505,17 +555,20 @@ export default class GameScene extends Phaser.Scene {
       fontSize: '20px',
       color: COLORS.text
     }).setOrigin(0.5);
+    const textBaseY = y + height / 2 + 1;
+    text.setY(textBaseY);
+    fitText(text, { width: width - 22, height: height - 12, minSize: 14, maxSize: 20, wrap: false });
     const zone = this.add.zone(x, y, width, height).setOrigin(0, 0).setInteractive({ useHandCursor: true });
     zone.on('pointerdown', onClick);
     zone.on('pointerover', () => {
       button.y = y - 1;
-      text.y = y + height / 2 - 1;
+      text.y = textBaseY - 1;
     });
     zone.on('pointerout', () => {
       button.y = y;
-      text.y = y + height / 2;
+      text.y = textBaseY;
     });
-    return { button, text, zone };
+    return { button, text, zone, textBaseY };
   }
 
   createOverlayButton(x, y, width, height, label, onClick, style) {
@@ -531,19 +584,22 @@ export default class GameScene extends Phaser.Scene {
       fontSize: '26px',
       color: palette.text
     }).setOrigin(0.5).setDepth(43);
+    const textBaseY = y + height / 2 + 2;
+    text.setY(textBaseY);
+    fitText(text, { width: width - 26, height: height - 14, minSize: 16, maxSize: 26, wrap: false });
 
     const zone = this.add.zone(x, y, width, height).setOrigin(0, 0).setDepth(44).setInteractive({ useHandCursor: true });
     zone.on('pointerdown', onClick);
     zone.on('pointerover', () => {
       button.y = y - 2;
-      text.y = y + height / 2 - 2;
+      text.y = textBaseY - 2;
     });
     zone.on('pointerout', () => {
       button.y = y;
-      text.y = y + height / 2;
+      text.y = textBaseY;
     });
 
-    return { shadow, button, text, zone };
+    return { shadow, button, text, zone, textBaseY };
   }
 
   getDistrictForWave(wave) {
@@ -592,6 +648,35 @@ export default class GameScene extends Phaser.Scene {
       graphics.lineStyle(4, 0xff8f59, 1);
       graphics.lineBetween(454, 188, 1146, 188);
       graphics.lineBetween(454, 214, 1146, 214);
+    } else if (district.id === 'apartment-row') {
+      this.yardFloor.setTexture('street-sidewalk');
+      this.yardFloor.setTint(0xbec8bf);
+      this.yardOverlay.setTexture('street-road-white');
+      this.yardOverlay.setTint(0x474e51);
+      this.yardOverlay.setAlpha(0.18);
+      refs.push(this.add.tileSprite(800, 448, 332, 604, 'street-road-white').setTint(0x4a5052).setDepth(1.16));
+      refs.push(this.add.tileSprite(250, 450, 250, 604, 'street-grass').setTint(0x4d6949).setDepth(1.12));
+      refs.push(this.add.tileSprite(1350, 450, 250, 604, 'street-grass').setTint(0x4d6949).setDepth(1.12));
+      refs.push(this.add.tileSprite(520, 246, 220, 122, 'street-sidewalk').setTint(0xd6dfd8).setDepth(1.18).setAlpha(0.82));
+      refs.push(this.add.tileSprite(1110, 652, 236, 132, 'street-sidewalk').setTint(0xd6dfd8).setDepth(1.18).setAlpha(0.82));
+      graphics.lineStyle(4, 0xecf3ef, 1);
+      graphics.strokeRect(634, 146, 332, 604);
+      graphics.lineBetween(632, 448, 968, 448);
+      graphics.lineStyle(2, 0xf5cc6b, 0.9);
+      graphics.lineBetween(800, 180, 800, 718);
+    } else if (district.id === 'clinic-street') {
+      this.yardFloor.setTexture('street-sidewalk');
+      this.yardFloor.setTint(0xc0cdd4);
+      this.yardOverlay.setTexture('street-road-white');
+      this.yardOverlay.setTint(0x4d5459);
+      this.yardOverlay.setAlpha(0.24);
+      refs.push(this.add.tileSprite(800, 438, 1360, 188, 'street-road-white').setTint(0x4d5459).setDepth(1.16));
+      refs.push(this.add.tileSprite(800, 232, 1360, 138, 'street-sidewalk').setTint(0xd5e0e7).setDepth(1.15).setAlpha(0.82));
+      refs.push(this.add.tileSprite(800, 662, 1360, 118, 'street-sidewalk').setTint(0xd5e0e7).setDepth(1.15).setAlpha(0.82));
+      graphics.fillStyle(0xf7f8f8, 1);
+      for (let x = 236; x < 1366; x += 78) {
+        graphics.fillRect(x, 356, 34, 164);
+      }
     } else if (district.id === 'fuel-yard') {
       this.yardFloor.setTexture('street-dirt');
       this.yardFloor.setTint(0x8a6f5f);
@@ -606,27 +691,16 @@ export default class GameScene extends Phaser.Scene {
       for (let x = 378; x < 1220; x += 96) {
         graphics.lineBetween(x, 426, x + 42, 426);
       }
-    } else if (district.id === 'clinic-block') {
-      this.yardFloor.setTexture('street-sidewalk');
-      this.yardFloor.setTint(0xc0cdd4);
-      this.yardOverlay.setTexture('street-road-white');
-      this.yardOverlay.setTint(0x4d5459);
-      this.yardOverlay.setAlpha(0.24);
-      refs.push(this.add.tileSprite(800, 438, 1360, 188, 'street-road-white').setTint(0x4d5459).setDepth(1.16));
-      refs.push(this.add.tileSprite(800, 232, 1360, 138, 'street-sidewalk').setTint(0xd5e0e7).setDepth(1.15).setAlpha(0.82));
-      refs.push(this.add.tileSprite(800, 662, 1360, 118, 'street-sidewalk').setTint(0xd5e0e7).setDepth(1.15).setAlpha(0.82));
-      graphics.fillStyle(0xf7f8f8, 1);
-      for (let x = 236; x < 1366; x += 78) {
-        graphics.fillRect(x, 356, 34, 164);
-      }
     } else {
       this.yardFloor.setTexture('street-road-white');
-      this.yardFloor.setTint(0x50575a);
+      this.yardFloor.setTint(0x5a6062);
       this.yardOverlay.setTexture('street-sidewalk');
-      this.yardOverlay.setTint(0x94a59d);
-      this.yardOverlay.setAlpha(0.22);
-      refs.push(this.add.tileSprite(800, 194, 1360, 120, 'street-sidewalk').setTint(0xa2b3a9).setDepth(1.12));
-      refs.push(this.add.tileSprite(800, 706, 1360, 92, 'street-sidewalk').setTint(0xa2b3a9).setDepth(1.12));
+      this.yardOverlay.setTint(0x91a59c);
+      this.yardOverlay.setAlpha(0.2);
+      refs.push(this.add.tileSprite(800, 188, 1360, 108, 'street-sidewalk').setTint(0xb1c1b8).setDepth(1.12));
+      refs.push(this.add.tileSprite(800, 710, 1360, 98, 'street-sidewalk').setTint(0xb1c1b8).setDepth(1.12));
+      refs.push(this.add.tileSprite(250, 450, 250, 604, 'street-road-white').setTint(0x464d50).setDepth(1.1).setAlpha(0.2));
+      refs.push(this.add.tileSprite(1350, 450, 250, 604, 'street-road-white').setTint(0x464d50).setDepth(1.1).setAlpha(0.2));
       graphics.lineStyle(6, 0xf5cc6b, 1);
       graphics.strokeCircle(800, 450, 148);
       graphics.lineStyle(3, 0xecf4eb, 0.8);
@@ -668,6 +742,9 @@ export default class GameScene extends Phaser.Scene {
       color: COLORS.soft,
       wordWrap: { width: 760 }
     }).setOrigin(0.5, 0).setDepth(23);
+
+    fitText(title, { width: 760, height: 38, minSize: 26, maxSize: 38 });
+    fitText(body, { width: 760, height: 40, minSize: 14, maxSize: 18 });
 
     this.tweens.add({
       targets: [panel, title, body],
@@ -760,7 +837,7 @@ export default class GameScene extends Phaser.Scene {
     if (up) moveY -= 1;
     if (down) moveY += 1;
 
-    const speed = 240;
+    const speed = this.moveSpeed;
     this.playerMoveActive = moveX !== 0 || moveY !== 0;
     if (moveX !== 0 || moveY !== 0) {
       const vector = new Phaser.Math.Vector2(moveX, moveY).normalize().scale(speed);
@@ -780,7 +857,7 @@ export default class GameScene extends Phaser.Scene {
           ).normalize();
       this.player.setVelocity(dashVector.x * this.dashPower, dashVector.y * this.dashPower);
       this.lastDashAt = time;
-      this.invulnerableUntil = Math.max(this.invulnerableUntil, time + 220);
+      this.invulnerableUntil = Math.max(this.invulnerableUntil, time + this.dashInvulnMs);
       if (this.dashBlastLevel > 0) {
         this.createExplosion(originX, originY, 48 + this.dashBlastLevel * 18, 18 + this.dashBlastLevel * 12, false);
       }
@@ -1428,6 +1505,8 @@ export default class GameScene extends Phaser.Scene {
       fontSize: '22px',
       color: COLORS.soft
     }).setOrigin(0.5).setDepth(31);
+    fitText(title, { width: 900, height: 48, minSize: 34, maxSize: 48 });
+    fitText(subtitle, { width: 900, height: 28, minSize: 16, maxSize: 22 });
     this.overlayRefs.push(title, subtitle);
 
     choices.forEach((upgrade, index) => {
@@ -1463,6 +1542,11 @@ export default class GameScene extends Phaser.Scene {
       color: '#cfe2cf',
       wordWrap: { width: width - 40 }
     }).setDepth(31);
+
+    fitText(title, { width: width - 40, height: 34, minSize: 20, maxSize: 30 });
+    fitText(body, { width: width - 40, height: 108, minSize: 15, maxSize: 20 });
+    fitText(take, { width: width - 40, height: 28, minSize: 20, maxSize: 26 });
+    fitText(flavor, { width: width - 40, height: 34, minSize: 12, maxSize: 14 });
 
     const zone = this.add.zone(x, y, width, height).setOrigin(0, 0).setDepth(32).setInteractive({ useHandCursor: true });
     zone.on('pointerdown', () => {
@@ -1532,6 +1616,8 @@ export default class GameScene extends Phaser.Scene {
       color: COLORS.soft,
       align: 'center'
     }).setOrigin(0.5).setDepth(42);
+    fitText(title, { width: 520, height: 40, minSize: 28, maxSize: 40 });
+    fitText(body, { width: 500, height: 58, minSize: 16, maxSize: 22 });
 
     const resume = this.createOverlayButton(626, 490, 220, 56, 'RESUME', () => {
       this.audioSystem.click();
@@ -1618,6 +1704,21 @@ export default class GameScene extends Phaser.Scene {
       `Dash ${dashLeft <= 0 ? 'ready' : `${dashLeft.toFixed(1)}s`}\nFire can ${canLeft <= 0 ? 'ready' : `${canLeft.toFixed(1)}s`}`
     );
     this.audioButton.text.setText(this.audioSystem.isMuted() ? 'MUTED' : 'AUDIO');
+
+    fitText(this.waveText, { width: 188, height: 28, minSize: 20, maxSize: 28 });
+    fitText(this.districtText, { width: 196, height: 18, minSize: 13, maxSize: 17 });
+    fitText(this.timerText, { width: 164, height: 34, minSize: 22, maxSize: 34, wrap: false });
+    fitText(this.scoreText, { width: 150, height: 34, minSize: 20, maxSize: 34, wrap: false });
+    fitText(this.healthText, { width: 120, height: 28, minSize: 18, maxSize: 28, wrap: false });
+    fitText(this.chainText, { width: 120, height: 18, minSize: 12, maxSize: 17, wrap: false });
+    fitText(this.eventText, { width: 264, height: 24, minSize: 14, maxSize: 22, wrap: false });
+    fitText(this.objectiveText, { width: 264, height: 34, minSize: 10, maxSize: 14 });
+    fitText(this.statusText, { width: 790, height: 30, minSize: 18, maxSize: 28 });
+    fitText(this.storyText, { width: 790, height: 42, minSize: 14, maxSize: 18 });
+    fitText(this.cooldownText, { width: 420, height: 42, minSize: 14, maxSize: 18 });
+    fitText(this.helperText, { width: 420, height: 42, minSize: 13, maxSize: 18 });
+    fitText(this.audioButton.text, { width: 92, height: 20, minSize: 14, maxSize: 20, wrap: false });
+    this.audioButton.text.setY(this.audioButton.textBaseY);
   }
 
   finishRun(won = false) {

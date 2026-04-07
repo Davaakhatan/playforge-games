@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import DeadAudio from '../utils/DeadAudio.js';
+import { fitText } from '../utils/fitText.js';
 
 const COLORS = {
   bg: 0x070d0a,
@@ -31,8 +32,21 @@ const SLIDES = [
   },
   {
     stamp: '01:56 AM  |  CLINIC STREET',
+    title: 'THE APARTMENTS TURN INTO A FUNNEL',
+    body: 'Courtyards spit packs into the alley and every stairwell keeps feeding the lane. Sweep the block or the clinic route never opens.',
+    note: 'Watch balconies, corners, and blind entries.',
+    backdrop: 'apartment',
+    player: { x: 454, y: 476, frame: 'survivor1_hold.png', rotation: -0.26 },
+    enemies: [
+      { x: 1116, y: 344, frame: 'zoimbie1_hold.png', tint: 0x97c36f, rotation: 0.18 },
+      { x: 1202, y: 438, frame: 'zoimbie1_machine.png', tint: 0xc8755d, rotation: -0.14 },
+      { x: 1040, y: 548, frame: 'zoimbie1_gun.png', tint: 0x8fc368, rotation: 0.16 }
+    ]
+  },
+  {
+    stamp: '02:11 AM  |  CLINIC STREET',
     title: 'THE ROUTE TURNS INTO A SLAUGHTER LANE',
-    body: 'Spitters flood the clinic road and hazmat cases burst in the triage block. The only way forward is through four districts.',
+    body: 'Spitters flood the clinic road and hazmat cases burst in the triage block. The only way forward is through five districts.',
     note: 'Clear each gate boss or the evac route dies here.',
     backdrop: 'clinic',
     player: { x: 458, y: 500, frame: 'survivor1_hold.png', rotation: -0.42 },
@@ -43,11 +57,11 @@ const SLIDES = [
     ]
   },
   {
-    stamp: '02:24 AM  |  EXTRACTION PAD',
+    stamp: '02:48 AM  |  EXTRACTION ROOF',
     title: 'ONE CHANCE TO GET OUT',
-    body: 'The lift will only land once. Survive twelve waves, break four bosses, and hold the pad long enough to get the convoy airborne.',
+    body: 'The lift will only land once. Survive fifteen waves, break five bosses, and hold the roof long enough to get the convoy airborne.',
     note: 'Tap anywhere or press Space to breach the city.',
-    backdrop: 'pad',
+    backdrop: 'roof',
     player: { x: 530, y: 404, frame: 'survivor1_machine.png', rotation: -0.08 },
     enemies: [
       { x: 1146, y: 356, frame: 'zoimbie1_machine.png', tint: 0xd2d677, rotation: 0.18, scale: 2.2 },
@@ -118,44 +132,51 @@ export default class IntroScene extends Phaser.Scene {
   }
 
   createChrome() {
-    this.add.rectangle(800, 450, 1440, 790, 0x0d1510, 0.78).setStrokeStyle(2, COLORS.line, 1);
-    this.scenePanel = this.add.rectangle(800, 380, 1320, 520, 0x101711, 0.9).setStrokeStyle(2, COLORS.line, 1);
-    this.textPanel = this.add.rectangle(800, 718, 1320, 150, COLORS.panel, 1).setStrokeStyle(2, COLORS.line, 1);
+    this.add.rectangle(800, 450, 1440, 790, 0x0d1510, 0.78).setStrokeStyle(2, COLORS.line, 1).setDepth(0.2);
+    this.scenePanel = this.add.rectangle(800, 360, 1320, 468, 0x101711, 0.9).setStrokeStyle(2, COLORS.line, 1).setDepth(0.3);
+    this.textPanel = this.add.rectangle(800, 728, 1320, 176, COLORS.panel, 1).setStrokeStyle(2, COLORS.line, 1).setDepth(20);
+    this.notePanel = this.add.rectangle(1210, 714, 286, 116, COLORS.panelSoft, 1).setStrokeStyle(2, COLORS.line, 1).setDepth(21);
+    this.add.rectangle(800, 624, 1320, 6, 0x142019, 1).setDepth(21);
 
-    this.stampText = this.add.text(166, 642, '', {
+    this.stampText = this.add.text(166, 640, '', {
       fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
       fontSize: '22px',
       color: '#ffd9af'
-    });
+    }).setDepth(22);
     this.titleText = this.add.text(164, 668, '', {
       fontFamily: '"Black Ops One", "Arial Black", sans-serif',
-      fontSize: '46px',
+      fontSize: '40px',
       color: COLORS.text,
-      wordWrap: { width: 980 }
-    });
-    this.bodyText = this.add.text(166, 728, '', {
+      wordWrap: { width: 760 }
+    }).setDepth(22);
+    this.bodyText = this.add.text(166, 744, '', {
       fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
-      fontSize: '26px',
+      fontSize: '22px',
       color: '#dbe6d8',
-      wordWrap: { width: 930 },
-      lineSpacing: 6
-    });
-    this.noteText = this.add.text(1126, 696, '', {
-      fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
-      fontSize: '20px',
-      color: COLORS.sand,
-      wordWrap: { width: 280 },
-      align: 'right'
-    }).setOrigin(1, 0);
-
-    this.progressText = this.add.text(1160, 780, '', {
+      wordWrap: { width: 760 },
+      lineSpacing: 4
+    }).setDepth(22);
+    this.noteLabel = this.add.text(1076, 668, 'MISSION NOTE', {
       fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
       fontSize: '18px',
-      color: COLORS.soft
-    });
+      color: '#d0e3cf'
+    }).setDepth(22);
+    this.noteText = this.add.text(1076, 694, '', {
+      fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
+      fontSize: '18px',
+      color: '#f5cc6b',
+      wordWrap: { width: 236 },
+      lineSpacing: 2
+    }).setDepth(22);
+
+    this.progressText = this.add.text(1078, 792, '', {
+      fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
+      fontSize: '18px',
+      color: '#a0b59f'
+    }).setDepth(22);
 
     this.skipButton = this.createButton(1278, 106, 146, 46, 'SKIP', () => this.startRun(), 'secondary');
-    this.nextButton = this.createButton(1114, 790, 244, 52, 'NEXT', () => this.advance(), 'primary');
+    this.nextButton = this.createButton(1188, 780, 254, 50, 'NEXT', () => this.advance(), 'primary');
   }
 
   showSlide(index) {
@@ -169,6 +190,15 @@ export default class IntroScene extends Phaser.Scene {
     this.noteText.setText(slide.note);
     this.progressText.setText(`${index + 1} / ${SLIDES.length}`);
     this.nextButton.text.setText(index === SLIDES.length - 1 ? 'BREACH THE CITY' : 'NEXT');
+
+    fitText(this.stampText, { width: 760, height: 24, minSize: 18 });
+    fitText(this.titleText, { width: 760, height: 68, minSize: 28, maxSize: 40 });
+    fitText(this.bodyText, { width: 760, height: 78, minSize: 18, maxSize: 22 });
+    fitText(this.noteText, { width: 236, height: 52, minSize: 14, maxSize: 18 });
+    fitText(this.noteLabel, { width: 236, height: 18, minSize: 14, maxSize: 18, wrap: false });
+    fitText(this.progressText, { width: 70, height: 18, minSize: 14, maxSize: 18, wrap: false });
+    fitText(this.nextButton.text, { width: 198, height: 28, minSize: 14, maxSize: 24, wrap: false });
+    this.nextButton.text.setY(this.nextButton.textBaseY);
 
     const player = this.add.image(slide.player.x, slide.player.y, 'kenney-characters', slide.player.frame)
       .setScale(3.5)
@@ -197,36 +227,47 @@ export default class IntroScene extends Phaser.Scene {
     const refs = [];
 
     if (kind === 'fence') {
-      refs.push(this.add.tileSprite(800, 380, 1320, 520, 'street-road-yellow').setTint(0x545a57).setDepth(1));
-      refs.push(this.add.tileSprite(240, 380, 240, 520, 'street-grass').setTint(0x4a6848).setDepth(1));
-      refs.push(this.add.tileSprite(1360, 380, 240, 520, 'street-grass').setTint(0x4a6848).setDepth(1));
+      refs.push(this.add.tileSprite(800, 352, 1320, 452, 'street-road-yellow').setTint(0x545a57).setDepth(1));
+      refs.push(this.add.tileSprite(240, 352, 240, 452, 'street-grass').setTint(0x4a6848).setDepth(1));
+      refs.push(this.add.tileSprite(1360, 352, 240, 452, 'street-grass').setTint(0x4a6848).setDepth(1));
       const g = this.add.graphics().setDepth(2);
       g.fillStyle(0xf5cc6b, 1);
-      for (let y = 146; y < 620; y += 72) {
+      for (let y = 154; y < 560; y += 72) {
         g.fillRect(786, y, 28, 26);
       }
       g.lineStyle(4, 0xff8f59, 1);
-      g.lineBetween(140, 192, 1460, 192);
+      g.lineBetween(140, 198, 1460, 198);
+      refs.push(g);
+    } else if (kind === 'apartment') {
+      refs.push(this.add.tileSprite(800, 352, 1320, 452, 'street-sidewalk').setTint(0xc0cbc3).setDepth(1));
+      refs.push(this.add.tileSprite(800, 352, 324, 452, 'street-road-white').setTint(0x4a5052).setDepth(2));
+      refs.push(this.add.tileSprite(214, 352, 214, 452, 'street-grass').setTint(0x4a6848).setDepth(1.2));
+      refs.push(this.add.tileSprite(1386, 352, 214, 452, 'street-grass').setTint(0x4a6848).setDepth(1.2));
+      const g = this.add.graphics().setDepth(3);
+      g.lineStyle(4, 0xecf3ef, 1);
+      g.strokeRect(638, 126, 324, 452);
+      g.lineStyle(2, 0xf5cc6b, 0.9);
+      g.lineBetween(800, 150, 800, 550);
       refs.push(g);
     } else if (kind === 'clinic') {
-      refs.push(this.add.tileSprite(800, 380, 1320, 520, 'street-sidewalk').setTint(0xc0ced6).setDepth(1));
-      refs.push(this.add.tileSprite(800, 388, 1320, 182, 'street-road-white').setTint(0x494f54).setDepth(2));
+      refs.push(this.add.tileSprite(800, 352, 1320, 452, 'street-sidewalk').setTint(0xc0ced6).setDepth(1));
+      refs.push(this.add.tileSprite(800, 360, 1320, 170, 'street-road-white').setTint(0x494f54).setDepth(2));
       const g = this.add.graphics().setDepth(3);
       g.fillStyle(0xf0f3f5, 1);
       for (let x = 254; x < 1346; x += 82) {
-        g.fillRect(x, 332, 36, 112);
+        g.fillRect(x, 300, 36, 104);
       }
       refs.push(g);
     } else {
-      refs.push(this.add.tileSprite(800, 380, 1320, 520, 'street-road-white').setTint(0x454d4f).setDepth(1));
-      refs.push(this.add.tileSprite(800, 610, 1320, 90, 'street-sidewalk').setTint(0x9eb2bb).setDepth(2));
+      refs.push(this.add.tileSprite(800, 352, 1320, 452, 'street-road-white').setTint(0x454d4f).setDepth(1));
+      refs.push(this.add.tileSprite(800, 566, 1320, 74, 'street-sidewalk').setTint(0x9eb2bb).setDepth(2));
       const g = this.add.graphics().setDepth(3);
       g.lineStyle(6, 0xf5cc6b, 1);
-      g.strokeCircle(1048, 374, 118);
+      g.strokeCircle(1048, 340, 118);
       g.lineStyle(3, 0xecf4eb, 0.8);
-      g.strokeCircle(1048, 374, 82);
-      g.lineBetween(1048, 268, 1048, 480);
-      g.lineBetween(942, 374, 1154, 374);
+      g.strokeCircle(1048, 340, 82);
+      g.lineBetween(1048, 234, 1048, 446);
+      g.lineBetween(942, 340, 1154, 340);
       refs.push(g);
     }
 
@@ -267,25 +308,29 @@ export default class IntroScene extends Phaser.Scene {
       : { fill: COLORS.acid, border: 0x2da361, text: '#081109' };
 
     const shadow = this.add.rectangle(x + 8, y + 10, width, height, 0x000000, 0.22).setOrigin(0, 0);
-    const button = this.add.rectangle(x, y, width, height, palette.fill).setOrigin(0, 0);
+    shadow.setDepth(22);
+    const button = this.add.rectangle(x, y, width, height, palette.fill).setOrigin(0, 0).setDepth(23);
     button.setStrokeStyle(2, palette.border, 1);
     const text = this.add.text(x + width / 2, y + height / 2, label, {
       fontFamily: '"Black Ops One", "Arial Black", sans-serif',
       fontSize: '24px',
       color: palette.text
-    }).setOrigin(0.5);
+    }).setOrigin(0.5).setDepth(24);
+    const textBaseY = y + height / 2 + 2;
+    text.setY(textBaseY);
+    fitText(text, { width: width - 28, height: height - 14, minSize: 14, maxSize: 24, wrap: false });
 
-    const zone = this.add.zone(x, y, width, height).setOrigin(0, 0).setInteractive({ useHandCursor: true });
+    const zone = this.add.zone(x, y, width, height).setOrigin(0, 0).setDepth(25).setInteractive({ useHandCursor: true });
     zone.on('pointerdown', onClick);
     zone.on('pointerover', () => {
       button.y = y - 2;
-      text.y = y + height / 2 - 2;
+      text.y = textBaseY - 2;
     });
     zone.on('pointerout', () => {
       button.y = y;
-      text.y = y + height / 2;
+      text.y = textBaseY;
     });
 
-    return { shadow, button, text, zone };
+    return { shadow, button, text, zone, textBaseY };
   }
 }
