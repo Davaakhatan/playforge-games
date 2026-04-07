@@ -7,6 +7,9 @@ const COLORS = {
   yard: 0x101912,
   yardEdge: 0x243126,
   line: 0x2e4233,
+  panel: 0x101913,
+  panelSoft: 0x17231b,
+  panelGlass: 0x203228,
   text: '#ecf5e8',
   soft: '#9db39e',
   acid: 0x2ad47b,
@@ -16,7 +19,114 @@ const COLORS = {
   bad: 0xff655f
 };
 
-const ARENA = new Phaser.Geom.Rectangle(120, 120, 1360, 640);
+const ARENA = new Phaser.Geom.Rectangle(120, 148, 1360, 604);
+const CAMPAIGN_WAVES = 12;
+
+const DISTRICTS = [
+  {
+    id: 'south-fence',
+    name: 'South Fence',
+    range: '1-3',
+    story: 'Fence line gone. Hold the breach while the first gate cycles shut.',
+    objective: 'Seal the fence break and keep runners out of the fuel route.',
+    floorTint: 0x7a8479,
+    overlayTint: 0x77806f,
+    bias: { runner: 6, spitter: 0, hazmat: 0, brute: 0, crawler: 16 },
+    layout: {
+      barricades: [
+        [352, 260],
+        [782, 250],
+        [1132, 318],
+        [570, 560],
+        [1042, 560]
+      ],
+      barrels: [
+        [248, 462],
+        [710, 412],
+        [1234, 462],
+        [928, 632]
+      ]
+    }
+  },
+  {
+    id: 'fuel-yard',
+    name: 'Fuel Yard',
+    range: '4-6',
+    story: 'Tankers are burning. Every barrel is either a route or a bomb.',
+    objective: 'Hold the tanker yard and turn chain blasts into breathing room.',
+    floorTint: 0x866f5e,
+    overlayTint: 0x8b785f,
+    bias: { runner: 14, spitter: 0, hazmat: 6, brute: 4, crawler: 10 },
+    layout: {
+      barricades: [
+        [296, 286],
+        [650, 236],
+        [1020, 240],
+        [1230, 474],
+        [762, 596]
+      ],
+      barrels: [
+        [424, 458],
+        [598, 516],
+        [876, 378],
+        [1080, 620],
+        [1280, 376]
+      ]
+    }
+  },
+  {
+    id: 'clinic-block',
+    name: 'Clinic Block',
+    range: '7-9',
+    story: 'The triage wing is full of leaks. Safe angles disappear under acid.',
+    objective: 'Punch through spit lanes and keep the clinic road from collapsing.',
+    floorTint: 0x6b7d86,
+    overlayTint: 0x7d8c95,
+    bias: { runner: 6, spitter: 16, hazmat: 18, brute: 8, crawler: 8 },
+    layout: {
+      barricades: [
+        [322, 242],
+        [804, 228],
+        [1210, 274],
+        [474, 566],
+        [940, 574]
+      ],
+      barrels: [
+        [230, 618],
+        [598, 420],
+        [830, 642],
+        [1128, 446],
+        [1288, 592]
+      ]
+    }
+  },
+  {
+    id: 'extraction-pad',
+    name: 'Extraction Pad',
+    range: '10-12',
+    story: 'The convoy only lifts once. Clear the pad before the last breaker swarm arrives.',
+    objective: 'Hold the extraction pad through the final boss gate.',
+    floorTint: 0x819a83,
+    overlayTint: 0x8fa88d,
+    bias: { runner: 12, spitter: 10, hazmat: 12, brute: 18, crawler: 12 },
+    layout: {
+      barricades: [
+        [314, 280],
+        [560, 246],
+        [1038, 254],
+        [1272, 312],
+        [800, 572]
+      ],
+      barrels: [
+        [412, 618],
+        [624, 454],
+        [970, 452],
+        [1178, 624],
+        [1360, 468]
+      ]
+    }
+  }
+];
 
 const WAVE_EVENTS = [
   {
@@ -56,6 +166,26 @@ const WAVE_EVENTS = [
     apply(scene) {
       scene.supplyDropCount += 2;
       scene.waveBonus += 110;
+    }
+  },
+  {
+    id: 'blackout',
+    label: 'Blackout Sweep',
+    desc: 'The lights dip. Crawlers and runners slip deeper before you spot them.',
+    apply(scene) {
+      scene.eventBias.runner += 18;
+      scene.eventBias.crawler += 24;
+      scene.waveBonus += 125;
+    }
+  },
+  {
+    id: 'siege',
+    label: 'Siege Line',
+    desc: 'Heavy infected pile into the barricades.',
+    apply(scene) {
+      scene.spawnBudget += 3;
+      scene.eventBias.brute += 16;
+      scene.waveBonus += 145;
     }
   }
 ];
@@ -223,9 +353,10 @@ export default class GameScene extends Phaser.Scene {
     this.dashBlastLevel = 0;
     this.currentEvent = null;
     this.waveBonus = 0;
-    this.eventBias = { runner: 0, spitter: 0, hazmat: 0, brute: 0 };
+    this.eventBias = { runner: 0, spitter: 0, hazmat: 0, brute: 0, crawler: 0 };
     this.supplyDropCount = 0;
     this.bossWave = false;
+    this.currentDistrict = null;
     this.upgradeCounts = {};
     this.upgradesTaken = [];
     this.overlayRefs = [];
@@ -246,11 +377,14 @@ export default class GameScene extends Phaser.Scene {
     this.add.circle(176, 150, 210, 0x153223, 0.9);
     this.add.circle(1430, 176, 160, 0x241510, 0.84);
     this.add.circle(1312, 796, 222, 0x1d2a19, 0.72);
+    this.add.tileSprite(800, 450, 1500, 820, 'yard-floor-cold').setTint(0x68736c).setAlpha(0.08);
   }
 
   createArena() {
-    this.add.rectangle(800, 440, 1420, 700, 0x0d1710).setStrokeStyle(2, COLORS.line, 1);
-    this.add.rectangle(800, 440, ARENA.width, ARENA.height, COLORS.yard).setStrokeStyle(2, COLORS.yardEdge, 1);
+    this.add.rectangle(800, 450, 1420, 664, 0x0d1710).setStrokeStyle(2, COLORS.line, 1);
+    this.yardFloor = this.add.tileSprite(800, 450, ARENA.width, ARENA.height, 'yard-floor').setTint(0x7c847b).setAlpha(0.96);
+    this.yardOverlay = this.add.tileSprite(800, 450, ARENA.width, ARENA.height, 'yard-floor-cold').setTint(0x7a8879).setAlpha(0.16);
+    this.yardFrame = this.add.rectangle(800, 450, ARENA.width, ARENA.height, COLORS.yard, 0.12).setStrokeStyle(2, COLORS.yardEdge, 1);
 
     const markings = this.add.graphics();
     markings.lineStyle(2, 0x233125, 0.9);
@@ -263,26 +397,7 @@ export default class GameScene extends Phaser.Scene {
     }
 
     this.barricades = this.physics.add.staticGroup();
-    [
-      [390, 280],
-      [780, 260],
-      [1160, 320],
-      [520, 560],
-      [1030, 560]
-    ].forEach(([x, y]) => {
-      this.barricades.create(x, y, 'barricade');
-    });
-
     this.barrels = this.physics.add.staticGroup();
-    [
-      [282, 460],
-      [714, 420],
-      [1248, 470],
-      [930, 638]
-    ].forEach(([x, y]) => {
-      const barrel = this.barrels.create(x, y, 'barrel');
-      barrel.triggered = false;
-    });
   }
 
   createGroups() {
@@ -294,79 +409,106 @@ export default class GameScene extends Phaser.Scene {
   }
 
   createPlayer() {
-    this.player = this.physics.add.image(800, 440, 'player-survivor');
-    this.player.setCircle(14, 6, 6);
+    this.playerShadow = this.add.image(800, 456, 'unit-shadow').setDepth(4).setAlpha(0.34);
+    this.player = this.physics.add.image(800, 440, 'kenney-characters', 'survivor1_machine.png');
+    this.player.setScale(1.26);
+    this.player.setCircle(14, 12, 12);
     this.player.setCollideWorldBounds(true);
     this.player.setDamping(true);
     this.player.setDrag(0.0016);
     this.player.setMaxVelocity(260, 260);
-    this.player.setDepth(5);
+    this.player.setDepth(5.4);
     this.physics.world.setBounds(ARENA.x, ARENA.y, ARENA.width, ARENA.height);
   }
 
   createHud() {
-    this.add.rectangle(800, 48, 1440, 70, 0x101912).setStrokeStyle(2, COLORS.line, 1);
-    this.add.rectangle(800, 842, 1440, 82, 0x101912).setStrokeStyle(2, COLORS.line, 1);
+    this.add.rectangle(800, 52, 1440, 88, COLORS.panel).setStrokeStyle(2, COLORS.line, 1);
+    this.add.rectangle(800, 846, 1440, 94, COLORS.panel).setStrokeStyle(2, COLORS.line, 1);
 
-    this.waveText = this.add.text(128, 24, 'Wave 1', {
-      fontFamily: '"Bangers", "Arial Black", "Trebuchet MS", sans-serif',
-      fontSize: '30px',
+    this.add.rectangle(252, 52, 258, 58, COLORS.panelSoft).setStrokeStyle(2, COLORS.line, 1);
+    this.add.rectangle(560, 52, 230, 58, COLORS.panelSoft).setStrokeStyle(2, COLORS.line, 1);
+    this.add.rectangle(832, 52, 198, 58, COLORS.panelSoft).setStrokeStyle(2, COLORS.line, 1);
+    this.add.rectangle(1122, 52, 360, 58, COLORS.panelSoft).setStrokeStyle(2, COLORS.line, 1);
+
+    this.waveText = this.add.text(136, 20, 'Wave 1', {
+      fontFamily: '"Black Ops One", "Arial Black", "Trebuchet MS", sans-serif',
+      fontSize: '28px',
       color: COLORS.text
     });
-    this.timerText = this.add.text(364, 24, '00.0s', {
-      fontFamily: '"Bangers", "Arial Black", "Trebuchet MS", sans-serif',
-      fontSize: '30px',
+    this.districtText = this.add.text(136, 48, 'South Fence', {
+      fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
+      fontSize: '17px',
+      color: COLORS.soft
+    });
+    this.timerText = this.add.text(452, 26, '00.0s', {
+      fontFamily: '"Black Ops One", "Arial Black", "Trebuchet MS", sans-serif',
+      fontSize: '34px',
       color: '#fac752'
     });
-    this.scoreText = this.add.text(620, 24, '0', {
-      fontFamily: '"Bangers", "Arial Black", "Trebuchet MS", sans-serif',
-      fontSize: '30px',
+    this.scoreText = this.add.text(720, 26, '0', {
+      fontFamily: '"Black Ops One", "Arial Black", "Trebuchet MS", sans-serif',
+      fontSize: '34px',
       color: '#2ad47b'
     });
-    this.healthText = this.add.text(856, 24, 'HP 6/6', {
-      fontFamily: '"Bangers", "Arial Black", "Trebuchet MS", sans-serif',
-      fontSize: '30px',
+    this.healthText = this.add.text(930, 22, 'HP 6/6', {
+      fontFamily: '"Black Ops One", "Arial Black", "Trebuchet MS", sans-serif',
+      fontSize: '28px',
       color: COLORS.text
     });
-    this.chainText = this.add.text(1090, 24, 'CHAIN x0', {
-      fontFamily: '"Bangers", "Arial Black", "Trebuchet MS", sans-serif',
-      fontSize: '30px',
+    this.chainText = this.add.text(930, 50, 'CHAIN x0', {
+      fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
+      fontSize: '17px',
       color: '#69c6ff'
     });
-    this.audioButton = this.createHudButton(1346, 16, 122, 34, 'AUDIO', () => {
+    this.eventText = this.add.text(1014, 18, 'Calm Window', {
+      fontFamily: '"Black Ops One", "Arial Black", "Trebuchet MS", sans-serif',
+      fontSize: '22px',
+      color: '#fac752'
+    });
+    this.objectiveText = this.add.text(1014, 46, '', {
+      fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
+      fontSize: '14px',
+      color: '#dbe6d8',
+      wordWrap: { width: 310 }
+    });
+    this.audioButton = this.createHudButton(1362, 18, 104, 44, 'AUDIO', () => {
       this.audioSystem.toggleMute();
       this.refreshHud();
     });
 
-    this.statusText = this.add.text(128, 812, 'Lockdown active.', {
-      fontFamily: '"Bangers", "Arial Black", "Trebuchet MS", sans-serif',
+    this.statusText = this.add.text(136, 804, 'Lockdown active.', {
+      fontFamily: '"Black Ops One", "Arial Black", "Trebuchet MS", sans-serif',
       fontSize: '28px',
       color: COLORS.text
     });
-    this.eventText = this.add.text(540, 812, '', {
-      fontFamily: '"Space Grotesk", "Trebuchet MS", sans-serif',
-      fontSize: '22px',
-      color: '#fac752'
-    });
-    this.helperText = this.add.text(128, 848, 'WASD move | hold click or Space to fire | Shift dash | Q fire can', {
-      fontFamily: '"Space Grotesk", "Trebuchet MS", sans-serif',
-      fontSize: '22px',
-      color: COLORS.soft
-    });
-    this.cooldownText = this.add.text(1096, 812, '', {
-      fontFamily: '"Space Grotesk", "Trebuchet MS", sans-serif',
-      fontSize: '22px',
+    this.storyText = this.add.text(136, 840, '', {
+      fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
+      fontSize: '18px',
       color: COLORS.soft,
-      align: 'right'
+      wordWrap: { width: 790 }
+    });
+    this.cooldownText = this.add.text(1004, 804, '', {
+      fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
+      fontSize: '18px',
+      color: COLORS.soft,
+      align: 'right',
+      wordWrap: { width: 420 }
+    });
+    this.helperText = this.add.text(1004, 840, 'WASD move | hold click or Space to fire | Shift dash | Q fire can', {
+      fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
+      fontSize: '18px',
+      color: '#d7e2d6',
+      align: 'right',
+      wordWrap: { width: 420 }
     });
   }
 
   createHudButton(x, y, width, height, label, onClick) {
-    const button = this.add.rectangle(x, y, width, height, 0x18241c).setOrigin(0, 0);
+    const button = this.add.rectangle(x, y, width, height, COLORS.panelGlass).setOrigin(0, 0);
     button.setStrokeStyle(2, COLORS.line, 1);
     const text = this.add.text(x + width / 2, y + height / 2, label, {
-      fontFamily: '"Bangers", "Arial Black", "Trebuchet MS", sans-serif',
-      fontSize: '18px',
+      fontFamily: '"Black Ops One", "Arial Black", "Trebuchet MS", sans-serif',
+      fontSize: '20px',
       color: COLORS.text
     }).setOrigin(0.5);
     const zone = this.add.zone(x, y, width, height).setOrigin(0, 0).setInteractive({ useHandCursor: true });
@@ -380,6 +522,73 @@ export default class GameScene extends Phaser.Scene {
       text.y = y + height / 2;
     });
     return { button, text, zone };
+  }
+
+  getDistrictForWave(wave) {
+    return DISTRICTS.find((district, index) => {
+      const start = index * 3 + 1;
+      const end = start + 2;
+      return wave >= start && wave <= end;
+    }) || DISTRICTS[DISTRICTS.length - 1];
+  }
+
+  syncDistrictState(force = false) {
+    const district = this.getDistrictForWave(this.wave);
+
+    if (!force && this.currentDistrict?.id === district.id) {
+      return district;
+    }
+
+    this.currentDistrict = district;
+    this.applyDistrictLayout(district);
+    this.showDistrictBanner(district);
+    return district;
+  }
+
+  applyDistrictLayout(district) {
+    this.yardFloor.setTint(district.floorTint);
+    this.yardOverlay.setTint(district.overlayTint);
+
+    this.barricades.clear(true, true);
+    district.layout.barricades.forEach(([x, y]) => {
+      const barricade = this.barricades.create(x, y, 'barricade');
+      barricade.setScale(1);
+      barricade.refreshBody();
+    });
+
+    this.barrels.clear(true, true);
+    district.layout.barrels.forEach(([x, y]) => {
+      const barrel = this.barrels.create(x, y, 'barrel');
+      barrel.triggered = false;
+      barrel.refreshBody();
+    });
+  }
+
+  showDistrictBanner(district) {
+    const panel = this.add.rectangle(800, 116, 860, 78, 0x09130e, 0.88).setDepth(22).setStrokeStyle(2, COLORS.line, 1);
+    const title = this.add.text(800, 92, district.name.toUpperCase(), {
+      fontFamily: '"Black Ops One", "Arial Black", "Trebuchet MS", sans-serif',
+      fontSize: '38px',
+      color: COLORS.text
+    }).setOrigin(0.5).setDepth(23);
+    const body = this.add.text(800, 126, district.story, {
+      fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
+      fontSize: '18px',
+      color: COLORS.soft,
+      wordWrap: { width: 760 }
+    }).setOrigin(0.5, 0).setDepth(23);
+
+    this.tweens.add({
+      targets: [panel, title, body],
+      alpha: 0,
+      duration: 520,
+      delay: 1800,
+      onComplete: () => {
+        panel.destroy();
+        title.destroy();
+        body.destroy();
+      }
+    });
   }
 
   bindInput() {
@@ -416,6 +625,7 @@ export default class GameScene extends Phaser.Scene {
       return;
     }
 
+    this.playerShadow.setPosition(this.player.x, this.player.y + 18);
     this.handlePlayerMovement(time);
     this.updateDrone(time);
 
@@ -527,6 +737,9 @@ export default class GameScene extends Phaser.Scene {
 
       const distance = Phaser.Math.Distance.Between(enemy.x, enemy.y, this.player.x, this.player.y);
       const angle = Phaser.Math.Angle.Between(enemy.x, enemy.y, this.player.x, this.player.y);
+      if (enemy.shadow) {
+        enemy.shadow.setPosition(enemy.x, enemy.y + 16);
+      }
 
       if (enemy.kind === 'spitter') {
         if (distance > 280) {
@@ -548,6 +761,9 @@ export default class GameScene extends Phaser.Scene {
           enemy.nextChargeAt = time + 2800;
         }
         this.physics.velocityFromRotation(angle, moveSpeed, enemy.body.velocity);
+      } else if (enemy.kind === 'crawler') {
+        const drift = Math.sin(time * 0.008 + enemy.wobble) * 0.7;
+        this.physics.velocityFromRotation(angle + drift, enemy.speed, enemy.body.velocity);
       } else if (enemy.kind === 'hazmat') {
         this.physics.velocityFromRotation(angle, enemy.speed, enemy.body.velocity);
       } else {
@@ -633,6 +849,7 @@ export default class GameScene extends Phaser.Scene {
 
     const roll = Phaser.Math.Between(1, 100);
     let kind = 'shambler';
+    const crawlerGate = 40 - this.eventBias.crawler;
     const runnerGate = 58 - this.eventBias.runner;
     const spitterGate = 80 - this.eventBias.spitter;
     const hazmatGate = 88 - this.eventBias.hazmat;
@@ -646,18 +863,21 @@ export default class GameScene extends Phaser.Scene {
       kind = 'spitter';
     } else if (this.wave >= 2 && roll > runnerGate) {
       kind = 'runner';
+    } else if (this.wave >= 2 && roll > crawlerGate) {
+      kind = 'crawler';
     }
 
     const table = {
-      shambler: { texture: 'zombie-shambler', hp: 40, speed: 58 + this.wave * 1.2, score: 32, touch: 1 },
-      runner: { texture: 'zombie-runner', hp: 26, speed: 94 + this.wave * 1.6, score: 40, touch: 1 },
-      spitter: { texture: 'zombie-spitter', hp: 34, speed: 52 + this.wave, score: 48, touch: 1, spit: true },
-      hazmat: { texture: 'zombie-hazmat', hp: 52 + this.wave * 3, speed: 62 + this.wave * 1.1, score: 64, touch: 1, burst: true },
-      brute: { texture: 'zombie-brute', hp: 118 + this.wave * 12, speed: 42 + this.wave, score: 96, touch: 2 }
+      shambler: { frame: 'zoimbie1_stand.png', hp: 42, speed: 58 + this.wave * 1.2, score: 32, touch: 1, scale: 1.06, tint: 0x9bc56f },
+      crawler: { frame: 'zoimbie1_hold.png', hp: 22 + this.wave * 2, speed: 82 + this.wave * 1.3, score: 36, touch: 1, scale: 0.84, tint: 0x7ecb61 },
+      runner: { frame: 'zoimbie1_gun.png', hp: 28 + this.wave, speed: 98 + this.wave * 1.7, score: 42, touch: 1, scale: 0.96, tint: 0xcf765d },
+      spitter: { frame: 'zoimbie1_silencer.png', hp: 36 + this.wave * 2, speed: 54 + this.wave, score: 50, touch: 1, scale: 1.04, tint: 0xc4dc76, spit: true },
+      hazmat: { frame: 'robot1_machine.png', hp: 54 + this.wave * 4, speed: 64 + this.wave * 1.1, score: 68, touch: 1, scale: 1.04, tint: 0xd7df72, burst: true },
+      brute: { frame: 'zoimbie1_machine.png', hp: 126 + this.wave * 14, speed: 43 + this.wave, score: 104, touch: 2, scale: 1.28, tint: 0x8da85f }
     };
 
     const config = table[kind];
-    const enemy = this.enemies.create(x, y, config.texture);
+    const enemy = this.enemies.create(x, y, 'kenney-characters', config.frame);
     enemy.kind = kind;
     enemy.hp = config.hp;
     enemy.speed = config.speed;
@@ -666,13 +886,18 @@ export default class GameScene extends Phaser.Scene {
     enemy.nextTouchAt = 0;
     enemy.nextSpitAt = 0;
     enemy.nextChargeAt = 0;
+    enemy.wobble = Phaser.Math.FloatBetween(0, Math.PI * 2);
+    enemy.baseTint = config.tint;
+    enemy.setTint(config.tint);
+    enemy.setScale(config.scale);
     enemy.setDepth(kind === 'brute' ? 4 : 3);
     enemy.body.setAllowGravity(false);
     enemy.setCollideWorldBounds(true);
+    enemy.shadow = this.add.image(x, y + 16, 'unit-shadow').setDepth(enemy.depth - 0.1).setAlpha(0.26).setScale(config.scale * 0.74);
   }
 
   spawnBoss() {
-    const enemy = this.enemies.create(Phaser.Math.Between(ARENA.x + 80, ARENA.right - 80), ARENA.y + 22, 'zombie-boss');
+    const enemy = this.enemies.create(Phaser.Math.Between(ARENA.x + 80, ARENA.right - 80), ARENA.y + 22, 'kenney-characters', 'zoimbie1_machine.png');
     enemy.kind = 'boss';
     enemy.hp = 380 + this.wave * 46;
     enemy.speed = 44 + this.wave * 1.2;
@@ -681,9 +906,13 @@ export default class GameScene extends Phaser.Scene {
     enemy.nextTouchAt = 0;
     enemy.nextSpitAt = 0;
     enemy.nextChargeAt = this.time.now + 1200;
+    enemy.baseTint = 0xd0d67d;
+    enemy.setTint(enemy.baseTint);
+    enemy.setScale(1.54);
     enemy.setDepth(5);
     enemy.body.setAllowGravity(false);
     enemy.setCollideWorldBounds(true);
+    enemy.shadow = this.add.image(enemy.x, enemy.y + 20, 'unit-shadow').setDepth(4.6).setAlpha(0.3).setScale(1.2);
   }
 
   spawnAcid(enemy, angle) {
@@ -757,7 +986,7 @@ export default class GameScene extends Phaser.Scene {
     enemy.setTintFill(0xffffff);
     this.time.delayedCall(70, () => {
       if (enemy?.active) {
-        enemy.clearTint();
+        enemy.setTint(enemy.baseTint ?? 0xffffff);
       }
     });
 
@@ -774,6 +1003,7 @@ export default class GameScene extends Phaser.Scene {
     }
 
     const { x, y, kind } = enemy;
+    enemy.shadow?.destroy();
     enemy.destroy();
     this.kills += 1;
     this.comboCount = this.time.now <= this.comboUntil ? this.comboCount + 1 : 1;
@@ -867,19 +1097,24 @@ export default class GameScene extends Phaser.Scene {
   startWave() {
     this.mode = 'fight';
     this.physics.world.resume();
-    this.bossWave = this.wave % 5 === 0;
-    this.waveTimeLeft = 22 + Math.min(16, this.wave * 1.6) + (this.bossWave ? 10 : 0);
+    this.syncDistrictState(this.wave === 1);
+    this.bossWave = this.wave % 3 === 0 || this.wave === CAMPAIGN_WAVES;
+    this.waveTimeLeft = 20 + Math.min(16, this.wave * 1.5) + (this.bossWave ? 9 : 0);
     this.spawnBudget = 10 + this.wave * 5;
     this.spawnAccumulator = 300;
     this.waveBonus = 0;
-    this.eventBias = { runner: 0, spitter: 0, hazmat: 0, brute: 0 };
+    this.eventBias = { runner: 0, spitter: 0, hazmat: 0, brute: 0, crawler: 0 };
     this.supplyDropCount = 0;
     this.currentEvent = this.pickWaveEvent();
+    Object.entries(this.currentDistrict.bias).forEach(([key, value]) => {
+      this.eventBias[key] += value;
+    });
     this.currentEvent.apply(this);
     this.clearOverlay();
-    this.statusText.setText(this.bossWave ? `Boss wave ${this.wave}. Yard gate breached.` : `Wave ${this.wave} active. Yard sealed.`);
-    this.helperText.setText(this.currentEvent.desc);
-    this.eventText.setText(this.bossWave ? `Boss event | ${this.currentEvent.label}` : this.currentEvent.label);
+    this.statusText.setText(this.bossWave ? `Boss wave ${this.wave}. ${this.currentDistrict.name} is breaking.` : `Wave ${this.wave} active. ${this.currentDistrict.name} holding.`);
+    this.storyText.setText(this.currentDistrict.story);
+    this.objectiveText.setText(this.currentDistrict.objective);
+    this.eventText.setText(this.bossWave ? `BOSS | ${this.currentEvent.label}` : this.currentEvent.label);
 
     if (this.waveHeal > 0 && this.wave > 1) {
       this.health = Math.min(this.maxHealth, this.health + this.waveHeal);
@@ -912,10 +1147,17 @@ export default class GameScene extends Phaser.Scene {
     const surviving = this.enemies.countActive(true);
     const clearBonus = surviving === 0 ? 180 : 90;
     this.score += clearBonus + this.wave * 40 + this.waveBonus;
+    this.enemies.children.each((enemy) => enemy?.shadow?.destroy());
     this.enemies.clear(true, true);
+    if (this.wave >= CAMPAIGN_WAVES) {
+      this.finishRun(true);
+      return;
+    }
+
     this.statusText.setText(`Wave ${this.wave} cleared. Draft one upgrade.`);
-    this.helperText.setText('Take a stronger tool now. The next wave starts as soon as you pick.');
-    this.eventText.setText('Draft window');
+    this.storyText.setText(`Route update: ${this.currentDistrict.name} stabilized. Gear up before the next breach.`);
+    this.objectiveText.setText('Pick one upgrade and breach deeper.');
+    this.eventText.setText('DRAFT WINDOW');
     this.openUpgradeDraft();
   }
 
@@ -930,45 +1172,56 @@ export default class GameScene extends Phaser.Scene {
     this.overlayRefs.push(overlay);
 
     const panel = this.add.graphics().setDepth(31);
-    panel.fillStyle(0x101912, 1);
+    panel.fillStyle(COLORS.panel, 1);
     panel.lineStyle(2, COLORS.line, 1);
-    panel.fillRoundedRect(220, 180, 1160, 470, 28);
-    panel.strokeRoundedRect(220, 180, 1160, 470, 28);
+    panel.fillRoundedRect(184, 164, 1232, 506, 28);
+    panel.strokeRoundedRect(184, 164, 1232, 506, 28);
     this.overlayRefs.push(panel);
 
-    const title = this.add.text(800, 226, 'QUARANTINE UPGRADE DRAFT', {
-      fontFamily: '"Bangers", "Arial Black", "Trebuchet MS", sans-serif',
-      fontSize: '46px',
+    const title = this.add.text(800, 206, `WAVE ${this.wave} CLEARED`, {
+      fontFamily: '"Black Ops One", "Arial Black", "Trebuchet MS", sans-serif',
+      fontSize: '48px',
       color: COLORS.text
     }).setOrigin(0.5).setDepth(31);
-    this.overlayRefs.push(title);
+    const subtitle = this.add.text(800, 246, 'Pick one tool. The next district breach starts the moment you commit.', {
+      fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
+      fontSize: '22px',
+      color: COLORS.soft
+    }).setOrigin(0.5).setDepth(31);
+    this.overlayRefs.push(title, subtitle);
 
     choices.forEach((upgrade, index) => {
-      this.createUpgradeCard(286 + index * 350, 306, 300, 246, upgrade);
+      this.createUpgradeCard(244 + index * 372, 320, 332, 270, upgrade);
     });
   }
 
   createUpgradeCard(x, y, width, height, upgrade) {
     const shadow = this.add.rectangle(x + 10, y + 12, width, height, 0x000000, 0.2).setOrigin(0, 0).setDepth(31);
-    const card = this.add.rectangle(x, y, width, height, 0x18241c).setOrigin(0, 0).setDepth(31);
+    const card = this.add.rectangle(x, y, width, height, COLORS.panelSoft).setOrigin(0, 0).setDepth(31);
     card.setStrokeStyle(2, COLORS.line, 1);
-    const header = this.add.rectangle(x, y, width, 58, upgrade.id === 'blast' ? COLORS.ember : COLORS.acid).setOrigin(0, 0).setDepth(31);
+    const header = this.add.rectangle(x, y, width, 62, upgrade.id === 'blast' ? COLORS.ember : COLORS.acid).setOrigin(0, 0).setDepth(31);
     const title = this.add.text(x + 20, y + 14, upgrade.label, {
-      fontFamily: '"Bangers", "Arial Black", "Trebuchet MS", sans-serif',
-      fontSize: '28px',
+      fontFamily: '"Black Ops One", "Arial Black", "Trebuchet MS", sans-serif',
+      fontSize: '30px',
       color: upgrade.id === 'blast' ? '#1c0c09' : '#081109'
     }).setDepth(31);
     const body = this.add.text(x + 20, y + 84, upgrade.desc, {
-      fontFamily: '"Space Grotesk", "Trebuchet MS", sans-serif',
-      fontSize: '22px',
+      fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
+      fontSize: '20px',
       color: COLORS.soft,
       wordWrap: { width: width - 40 },
       lineSpacing: 6
     }).setDepth(31);
-    const take = this.add.text(x + 20, y + 196, 'TAKE UPGRADE', {
-      fontFamily: '"Bangers", "Arial Black", "Trebuchet MS", sans-serif',
-      fontSize: '24px',
+    const take = this.add.text(x + 20, y + 212, 'TAKE UPGRADE', {
+      fontFamily: '"Black Ops One", "Arial Black", "Trebuchet MS", sans-serif',
+      fontSize: '26px',
       color: COLORS.text
+    }).setDepth(31);
+    const flavor = this.add.text(x + 20, y + 238, 'One pick only. Next breach starts immediately.', {
+      fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
+      fontSize: '14px',
+      color: '#cfe2cf',
+      wordWrap: { width: width - 40 }
     }).setDepth(31);
 
     const zone = this.add.zone(x, y, width, height).setOrigin(0, 0).setDepth(32).setInteractive({ useHandCursor: true });
@@ -983,17 +1236,19 @@ export default class GameScene extends Phaser.Scene {
       header.y = y - 4;
       title.y = y + 10;
       body.y = y + 80;
-      take.y = y + 192;
+      take.y = y + 208;
+      flavor.y = y + 234;
     });
     zone.on('pointerout', () => {
       card.y = y;
       header.y = y;
       title.y = y + 14;
       body.y = y + 84;
-      take.y = y + 196;
+      take.y = y + 212;
+      flavor.y = y + 238;
     });
 
-    this.overlayRefs.push(shadow, card, header, title, body, take);
+    this.overlayRefs.push(shadow, card, header, title, body, take, flavor);
     this.overlayZones.push(zone);
   }
 
@@ -1009,7 +1264,7 @@ export default class GameScene extends Phaser.Scene {
     this.upgradesTaken.push(upgrade.id);
     upgrade.apply(this);
     this.statusText.setText(`${upgrade.label} installed.`);
-    this.helperText.setText(upgrade.desc);
+    this.storyText.setText(upgrade.desc);
   }
 
   clearOverlay() {
@@ -1062,16 +1317,18 @@ export default class GameScene extends Phaser.Scene {
     const canLeft = Math.max(0, (this.canCooldown - (this.time.now - this.lastCanAt)) / 1000);
 
     this.waveText.setText(this.bossWave ? `Boss ${this.wave}` : `Wave ${this.wave}`);
+    this.districtText.setText(`${this.currentDistrict?.name ?? 'South Fence'} | ${this.currentDistrict?.range ?? '1-3'}`);
     this.timerText.setText(`${this.waveTimeLeft.toFixed(1)}s`);
     this.scoreText.setText(this.score.toLocaleString());
     this.healthText.setText(`HP ${this.health}/${this.maxHealth}`);
     this.chainText.setText(`CHAIN x${this.comboCount}`);
-    this.eventText.setText(this.eventText.text || (this.currentEvent ? this.currentEvent.label : ''));
-    this.cooldownText.setText(`Dash ${dashLeft <= 0 ? 'ready' : `${dashLeft.toFixed(1)}s`}   Fire can ${canLeft <= 0 ? 'ready' : `${canLeft.toFixed(1)}s`}`);
+    this.cooldownText.setText(
+      `Dash ${dashLeft <= 0 ? 'ready' : `${dashLeft.toFixed(1)}s`}\nFire can ${canLeft <= 0 ? 'ready' : `${canLeft.toFixed(1)}s`}`
+    );
     this.audioButton.text.setText(this.audioSystem.isMuted() ? 'MUTED' : 'AUDIO');
   }
 
-  finishRun() {
+  finishRun(won = false) {
     if (this.mode === 'dead') {
       return;
     }
@@ -1079,12 +1336,14 @@ export default class GameScene extends Phaser.Scene {
     this.mode = 'dead';
     this.physics.world.pause();
     this.clearOverlay();
+    this.enemies.children.each((enemy) => enemy?.shadow?.destroy());
     this.audioSystem.loss();
 
     const nextProfile = applyRunResult(this.profile, {
       wave: this.wave,
       score: this.score,
-      kills: this.kills
+      kills: this.kills,
+      won
     });
     saveProfile(nextProfile);
 
@@ -1097,7 +1356,9 @@ export default class GameScene extends Phaser.Scene {
           longestCombo: this.longestCombo,
           upgrades: this.upgradesTaken.length,
           bestWave: nextProfile.stats.bestWave,
-          bestScore: nextProfile.stats.bestScore
+          bestScore: nextProfile.stats.bestScore,
+          won,
+          districtName: this.currentDistrict?.name ?? 'South Fence'
         }
       });
     });

@@ -6,7 +6,8 @@ function createProfile() {
       runs: 0,
       bestWave: 0,
       bestScore: 0,
-      bestKills: 0
+      bestKills: 0,
+      wins: 0
     }
   };
 }
@@ -40,6 +41,9 @@ export function applyRunResult(profile, result) {
   next.stats.bestWave = Math.max(next.stats.bestWave, result.wave);
   next.stats.bestScore = Math.max(next.stats.bestScore, result.score);
   next.stats.bestKills = Math.max(next.stats.bestKills, result.kills);
+  if (result.won) {
+    next.stats.wins += 1;
+  }
   saveProfile(next);
   return next;
 }

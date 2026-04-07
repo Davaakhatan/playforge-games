@@ -2,16 +2,20 @@ import Phaser from 'phaser';
 import DeadAudio from '../utils/DeadAudio.js';
 
 const COLORS = {
-  bg: 0x09110c,
-  panel: 0x142018,
-  panelSoft: 0x1c2a20,
-  line: 0x2e4233,
-  text: '#ecf5e8',
-  soft: '#9db39e',
-  acid: 0x2ad47b,
-  ember: 0xff774a,
-  sand: 0xfac752
+  bg: 0x070d0a,
+  panel: 0x101913,
+  panelSoft: 0x17231b,
+  panelGlass: 0x203228,
+  line: 0x33483a,
+  text: '#edf4eb',
+  soft: '#a0b59f',
+  acid: 0x52d47b,
+  ember: 0xff8f59,
+  sand: 0xf5cc6b,
+  blue: 0x72c6ff
 };
+
+const DISTRICT_NAMES = ['South Fence', 'Fuel Yard', 'Clinic Block', 'Extraction Pad'];
 
 export default class ResultsScene extends Phaser.Scene {
   constructor() {
@@ -26,133 +30,185 @@ export default class ResultsScene extends Phaser.Scene {
     this.drawBackdrop();
     this.createHero();
     this.createStats();
+    this.createCampaignPanel();
     this.createActions();
   }
 
   drawBackdrop() {
     this.add.rectangle(800, 450, 1600, 900, COLORS.bg);
-    this.add.circle(188, 156, 200, 0x153223, 0.88);
-    this.add.circle(1422, 192, 160, 0x241510, 0.86);
-    this.add.circle(1290, 800, 220, 0x1d2a19, 0.7);
-
-    const dots = this.add.graphics();
-    dots.fillStyle(COLORS.line, 0.42);
-    for (let x = 120; x < 1486; x += 48) {
-      for (let y = 96; y < 846; y += 48) {
-        dots.fillCircle(x, y, 1.4);
-      }
-    }
+    this.add.circle(190, 154, 190, 0x163122, 0.82);
+    this.add.circle(1420, 180, 154, 0x241510, 0.86);
+    this.add.circle(1294, 792, 214, 0x1d291b, 0.72);
+    this.add.tileSprite(800, 458, 1440, 780, 'yard-floor-cold').setTint(0x6a7470).setAlpha(0.08);
+    this.add.rectangle(800, 450, 1440, 790, 0x0d1510, 0.82).setStrokeStyle(2, COLORS.line, 1);
   }
 
   createHero() {
-    this.createPanel(150, 88, 1300, 188, COLORS.panel);
+    this.createPanel(110, 74, 1380, 186, COLORS.panel);
 
-    const headline = this.summary.wave >= 8
-      ? 'YARD HELD'
-      : this.summary.wave >= 5
-        ? 'ONE MORE WAVE'
-        : 'OVERRUN';
+    const headline = this.summary.won
+      ? 'EXTRACTION SECURED'
+      : this.summary.wave >= 9
+        ? 'HOLDOUT BROKEN'
+        : this.summary.wave >= 5
+          ? 'LINE BENT'
+          : 'YARD LOST';
 
-    this.add.text(188, 126, headline, {
-      fontFamily: '"Bangers", "Arial Black", "Trebuchet MS", sans-serif',
-      fontSize: '74px',
-      color: COLORS.text
+    this.add.text(152, 104, headline, {
+      fontFamily: '"Black Ops One", "Arial Black", sans-serif',
+      fontSize: '64px',
+      color: this.summary.won ? '#f4f8f2' : '#ffd2bf'
     });
 
-    this.add.text(
-      188,
-      208,
-      `Wave ${this.summary.wave} | Score ${this.summary.score.toLocaleString()} | Kills ${this.summary.kills}`,
-      {
-        fontFamily: '"Space Grotesk", "Trebuchet MS", sans-serif',
-        fontSize: '28px',
-        color: '#dce8d8'
-      }
-    );
+    const routeLine = this.summary.won
+      ? 'The pad cleared. The convoy got out.'
+      : `Run ended in ${this.summary.districtName}.`;
+
+    this.add.text(156, 190, `${routeLine} Wave ${this.summary.wave} | Score ${this.summary.score.toLocaleString()} | Kills ${this.summary.kills}`, {
+      fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
+      fontSize: '24px',
+      color: '#dbe6d8',
+      wordWrap: { width: 1080 }
+    });
+
+    this.add.image(1310, 180, 'kenney-characters', 'survivor1_machine.png').setScale(2.4).setRotation(-0.24);
+    this.add.image(1392, 178, 'kenney-characters', 'zoimbie1_machine.png').setScale(2.2).setRotation(0.2).setTint(0x9ac16f);
   }
 
   createStats() {
-    this.createPanel(150, 324, 820, 316, COLORS.panelSoft);
-    this.add.text(188, 360, 'Run Snapshot', {
-      fontFamily: '"Bangers", "Arial Black", "Trebuchet MS", sans-serif',
+    this.createPanel(110, 292, 746, 430, COLORS.panelSoft);
+    this.add.text(148, 324, 'Run Snapshot', {
+      fontFamily: '"Black Ops One", "Arial Black", sans-serif',
       fontSize: '40px',
       color: COLORS.text
     });
 
-    const stats = [
-      `Waves survived  ${this.summary.wave}`,
-      `Kill count  ${this.summary.kills}`,
-      `Longest chain  ${this.summary.longestCombo}`,
-      `Upgrades drafted  ${this.summary.upgrades}`,
-      `Best wave record  ${this.summary.bestWave}`,
-      `Best score record  ${this.summary.bestScore.toLocaleString()}`
+    const cards = [
+      { x: 148, y: 386, label: 'WAVES', value: `${this.summary.wave}` },
+      { x: 384, y: 386, label: 'KILLS', value: `${this.summary.kills}` },
+      { x: 620, y: 386, label: 'CHAIN', value: `x${this.summary.longestCombo}` },
+      { x: 148, y: 504, label: 'UPGRADES', value: `${this.summary.upgrades}` },
+      { x: 384, y: 504, label: 'BEST WAVE', value: `${this.summary.bestWave}` },
+      { x: 620, y: 504, label: 'BEST SCORE', value: `${this.summary.bestScore.toLocaleString()}` }
     ];
 
-    stats.forEach((line, index) => {
-      this.add.text(190 + (index % 2) * 360, 432 + Math.floor(index / 2) * 62, line, {
-        fontFamily: '"Space Grotesk", "Trebuchet MS", sans-serif',
-        fontSize: '24px',
-        color: index % 2 === 0 ? '#dce8d8' : COLORS.soft
+    cards.forEach((card) => this.createStatCard(card.x, card.y, 198, 96, card.label, card.value));
+
+    this.add.text(
+      148,
+      634,
+      this.summary.won
+        ? 'Route note: the extraction pad held long enough for a clean lift. Higher scores now come from harder chain play and faster boss clears.'
+        : 'Route note: runner lanes and spit angles snowball fast after district two. Use dash earlier, keep barrels live, and take drone or fire-can upgrades before the next boss gate.',
+      {
+        fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
+        fontSize: '20px',
+        color: COLORS.soft,
+        wordWrap: { width: 660 },
+        lineSpacing: 6
+      }
+    );
+  }
+
+  createCampaignPanel() {
+    this.createPanel(884, 292, 606, 430, COLORS.panel);
+    this.add.text(922, 324, 'District Route', {
+      fontFamily: '"Black Ops One", "Arial Black", sans-serif',
+      fontSize: '40px',
+      color: COLORS.text
+    });
+
+    DISTRICT_NAMES.forEach((name, index) => {
+      const reached = this.summary.wave >= index * 3 + 1;
+      const cleared = this.summary.wave >= (index + 1) * 3 || (this.summary.won && index === 3);
+      const fill = cleared ? 0x1c3625 : reached ? 0x26321e : 0x101712;
+      const accent = cleared ? COLORS.acid : reached ? COLORS.sand : COLORS.line;
+      const x = 924;
+      const y = 390 + index * 72;
+
+      this.add.rectangle(x, y, 528, 56, fill).setOrigin(0, 0).setStrokeStyle(2, accent, 1);
+      this.add.rectangle(x, y, 14, 56, accent).setOrigin(0, 0);
+      this.add.text(x + 28, y + 10, name, {
+        fontFamily: '"Black Ops One", "Arial Black", sans-serif',
+        fontSize: '28px',
+        color: COLORS.text
+      });
+      this.add.text(x + 278, y + 15, cleared ? 'CLEARED' : reached ? 'REACHED' : 'LOCKED', {
+        fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
+        fontSize: '18px',
+        color: cleared ? '#c1ffd2' : reached ? '#ffe29d' : COLORS.soft
+      });
+      this.add.text(x + 386, y + 15, `Boss ${index + 1}`, {
+        fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
+        fontSize: '18px',
+        color: COLORS.soft
       });
     });
 
-    this.createPanel(1006, 324, 444, 316, COLORS.panel);
-    this.add.text(1044, 360, 'Operator Notes', {
-      fontFamily: '"Bangers", "Arial Black", "Trebuchet MS", sans-serif',
-      fontSize: '36px',
-      color: COLORS.text
-    });
     this.add.text(
-      1044,
-      440,
-      this.summary.wave >= 6
-        ? 'The yard stayed stable long enough to build a real run. Lean into damage, drone fire, and fire-can upgrades before the next brute checkpoint.'
-        : 'The opening waves need cleaner movement. Dash through pressure earlier, use barrels sooner, and do not give runners a straight lane.',
+      924,
+      686,
+      this.summary.won
+        ? 'Campaign complete. Replay for cleaner chains, stronger boss times, and a better evac score.'
+        : `Deepest district: ${this.summary.districtName}. Best route record remains wave ${this.summary.bestWave}.`,
       {
-        fontFamily: '"Space Grotesk", "Trebuchet MS", sans-serif',
-        fontSize: '24px',
+        fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
+        fontSize: '20px',
         color: COLORS.soft,
-        wordWrap: { width: 338 },
-        lineSpacing: 8
+        wordWrap: { width: 510 }
       }
     );
   }
 
   createActions() {
-    this.retryButton = this.createButton(744, 706, 260, 72, 'RUN IT BACK', () => {
+    this.retryButton = this.createButton(720, 776, 250, 64, 'RUN IT BACK', () => {
       this.audioSystem.click();
       this.scene.start('GameScene');
     }, 'primary');
 
-    this.menuButton = this.createButton(1032, 706, 220, 72, 'MAIN MENU', () => {
+    this.menuButton = this.createButton(994, 776, 220, 64, 'MAIN MENU', () => {
       this.audioSystem.click();
       this.scene.start('MenuScene');
     }, 'secondary');
   }
 
+  createStatCard(x, y, width, height, label, value) {
+    this.add.rectangle(x, y, width, height, 0x111a14).setOrigin(0, 0).setStrokeStyle(2, COLORS.line, 1);
+    this.add.text(x + 16, y + 10, label, {
+      fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
+      fontSize: '16px',
+      color: COLORS.soft
+    });
+    this.add.text(x + 16, y + 36, value, {
+      fontFamily: '"Black Ops One", "Arial Black", sans-serif',
+      fontSize: '38px',
+      color: COLORS.text
+    });
+  }
+
   createPanel(x, y, width, height, fill) {
     const shadow = this.add.graphics();
-    shadow.fillStyle(0x000000, 0.22);
-    shadow.fillRoundedRect(x + 14, y + 18, width, height, 26);
+    shadow.fillStyle(0x000000, 0.24);
+    shadow.fillRoundedRect(x + 12, y + 16, width, height, 28);
 
     const panel = this.add.graphics();
     panel.fillStyle(fill, 1);
     panel.lineStyle(2, COLORS.line, 1);
-    panel.fillRoundedRect(x, y, width, height, 26);
-    panel.strokeRoundedRect(x, y, width, height, 26);
+    panel.fillRoundedRect(x, y, width, height, 28);
+    panel.strokeRoundedRect(x, y, width, height, 28);
   }
 
   createButton(x, y, width, height, label, onClick, style) {
     const palette = style === 'secondary'
-      ? { fill: COLORS.panelSoft, border: COLORS.line, text: COLORS.text }
-      : { fill: COLORS.ember, border: 0xc05a33, text: '#1a0d09' };
+      ? { fill: COLORS.panelGlass, border: COLORS.line, text: COLORS.text }
+      : { fill: COLORS.ember, border: 0xc56a3d, text: '#180d08' };
 
-    const shadow = this.add.rectangle(x + 8, y + 10, width, height, 0x000000, 0.2).setOrigin(0, 0);
+    const shadow = this.add.rectangle(x + 8, y + 10, width, height, 0x000000, 0.22).setOrigin(0, 0);
     const button = this.add.rectangle(x, y, width, height, palette.fill).setOrigin(0, 0);
     button.setStrokeStyle(2, palette.border, 1);
     const text = this.add.text(x + width / 2, y + height / 2, label, {
-      fontFamily: '"Bangers", "Arial Black", "Trebuchet MS", sans-serif',
-      fontSize: '26px',
+      fontFamily: '"Black Ops One", "Arial Black", sans-serif',
+      fontSize: '28px',
       color: palette.text
     }).setOrigin(0.5);
 
@@ -167,6 +223,6 @@ export default class ResultsScene extends Phaser.Scene {
       text.y = y + height / 2;
     });
 
-    return { button, text, zone, shadow };
+    return { shadow, button, text, zone };
   }
 }
