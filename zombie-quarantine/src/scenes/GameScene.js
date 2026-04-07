@@ -361,6 +361,9 @@ export default class GameScene extends Phaser.Scene {
     this.upgradesTaken = [];
     this.overlayRefs = [];
     this.overlayZones = [];
+    this.pauseRefs = [];
+    this.pauseZones = [];
+    this.pauseReturnMode = 'fight';
 
     this.drawBackdrop();
     this.createArena();
@@ -524,6 +527,34 @@ export default class GameScene extends Phaser.Scene {
     return { button, text, zone };
   }
 
+  createOverlayButton(x, y, width, height, label, onClick, style) {
+    const palette = style === 'secondary'
+      ? { fill: COLORS.panelGlass, border: COLORS.line, text: COLORS.text }
+      : { fill: COLORS.acid, border: 0x209555, text: '#081109' };
+
+    const shadow = this.add.rectangle(x + 8, y + 10, width, height, 0x000000, 0.24).setOrigin(0, 0).setDepth(42);
+    const button = this.add.rectangle(x, y, width, height, palette.fill).setOrigin(0, 0).setDepth(42);
+    button.setStrokeStyle(2, palette.border, 1);
+    const text = this.add.text(x + width / 2, y + height / 2, label, {
+      fontFamily: '"Black Ops One", "Arial Black", "Trebuchet MS", sans-serif',
+      fontSize: '26px',
+      color: palette.text
+    }).setOrigin(0.5).setDepth(43);
+
+    const zone = this.add.zone(x, y, width, height).setOrigin(0, 0).setDepth(44).setInteractive({ useHandCursor: true });
+    zone.on('pointerdown', onClick);
+    zone.on('pointerover', () => {
+      button.y = y - 2;
+      text.y = y + height / 2 - 2;
+    });
+    zone.on('pointerout', () => {
+      button.y = y;
+      text.y = y + height / 2;
+    });
+
+    return { shadow, button, text, zone };
+  }
+
   getDistrictForWave(wave) {
     return DISTRICTS.find((district, index) => {
       const start = index * 3 + 1;
@@ -599,7 +630,8 @@ export default class GameScene extends Phaser.Scene {
       right: 'D',
       fire: 'SPACE',
       dash: 'SHIFT',
-      can: 'Q'
+      can: 'Q',
+      pause: 'ESC'
     });
     this.cursors = this.input.keyboard.createCursorKeys();
   }
@@ -622,6 +654,21 @@ export default class GameScene extends Phaser.Scene {
 
   update(time, delta) {
     if (this.mode === 'dead') {
+      return;
+    }
+
+    if (Phaser.Input.Keyboard.JustDown(this.keys.pause)) {
+      if (this.mode === 'paused') {
+        this.closePauseOverlay();
+      } else if (this.mode === 'fight' || this.mode === 'draft') {
+        this.openPauseOverlay();
+      }
+      this.refreshHud();
+      return;
+    }
+
+    if (this.mode === 'paused') {
+      this.refreshHud();
       return;
     }
 
@@ -654,6 +701,7 @@ export default class GameScene extends Phaser.Scene {
     if (down) moveY += 1;
 
     const speed = 240;
+    this.playerMoveActive = moveX !== 0 || moveY !== 0;
     if (moveX !== 0 || moveY !== 0) {
       const vector = new Phaser.Math.Vector2(moveX, moveY).normalize().scale(speed);
       this.player.setVelocity(vector.x, vector.y);
@@ -678,11 +726,31 @@ export default class GameScene extends Phaser.Scene {
       }
       this.audioSystem.click();
     }
+
+    this.updatePlayerAppearance(time);
   }
 
   handleAim() {
     const target = this.getAimPoint();
     this.player.rotation = Phaser.Math.Angle.Between(this.player.x, this.player.y, target.x, target.y) + Math.PI / 2;
+  }
+
+  updatePlayerAppearance(time) {
+    const firing = this.input.activePointer.isDown || this.keys.fire.isDown;
+    const dashing = time - this.lastDashAt < 150;
+    let frame = 'survivor1_stand.png';
+
+    if (dashing) {
+      frame = 'survivor1_reload.png';
+    } else if (firing) {
+      frame = Math.floor(time / 90) % 2 === 0 ? 'survivor1_machine.png' : 'survivor1_gun.png';
+    } else if (this.playerMoveActive || this.player.body.speed > 24) {
+      frame = Math.floor(time / 140) % 2 === 0 ? 'survivor1_hold.png' : 'survivor1_stand.png';
+    }
+
+    this.player.setFrame(frame);
+    const bob = this.playerMoveActive ? Math.sin(time * 0.02) * 0.02 : 0;
+    this.player.setScale(1.26 + bob);
   }
 
   handleCombat(time) {
@@ -770,8 +838,45 @@ export default class GameScene extends Phaser.Scene {
         this.physics.velocityFromRotation(angle, enemy.speed, enemy.body.velocity);
       }
 
+      this.updateEnemyAppearance(enemy, time, distance);
       enemy.rotation = angle + Math.PI / 2;
     });
+  }
+
+  updateEnemyAppearance(enemy, time, distance) {
+    if (!enemy.frames?.length) {
+      return;
+    }
+
+    let cadence = 200;
+    if (enemy.kind === 'runner') {
+      cadence = 90;
+    } else if (enemy.kind === 'crawler') {
+      cadence = 80;
+    } else if (enemy.kind === 'boss') {
+      cadence = 120;
+    } else if (enemy.kind === 'brute') {
+      cadence = 170;
+    }
+
+    const frameIndex = Math.floor((time + enemy.animSeed) / cadence) % enemy.frames.length;
+    enemy.setFrame(enemy.frames[frameIndex]);
+
+    let scale = enemy.baseScale;
+    if (enemy.kind === 'crawler') {
+      scale += Math.sin((time + enemy.animSeed) * 0.03) * 0.06;
+    } else if (distance > 34) {
+      scale += Math.sin((time + enemy.animSeed) * 0.018) * 0.03;
+    }
+
+    if (enemy.kind === 'boss') {
+      scale += Math.sin((time + enemy.animSeed) * 0.012) * 0.04;
+    }
+
+    enemy.setScale(scale);
+    if (enemy.shadow) {
+      enemy.shadow.setScale(enemy.shadowBaseScale + Math.sin((time + enemy.animSeed) * 0.018) * 0.02);
+    }
   }
 
   updateComboWindow(time) {
@@ -811,11 +916,22 @@ export default class GameScene extends Phaser.Scene {
   fireBurst(targetX, targetY) {
     const baseAngle = Phaser.Math.Angle.Between(this.player.x, this.player.y, targetX, targetY);
     const spreadCenter = (this.projectilesPerShot - 1) / 2;
+    const forwardX = Math.cos(baseAngle);
+    const forwardY = Math.sin(baseAngle);
+    const sideX = -forwardY;
+    const sideY = forwardX;
+    const muzzleX = this.player.x + forwardX * 26 + sideX * 6;
+    const muzzleY = this.player.y + forwardY * 26 + sideY * 6;
 
     for (let index = 0; index < this.projectilesPerShot; index += 1) {
       const offset = (index - spreadCenter) * this.spreadAngle;
       const angle = baseAngle + offset;
-      const bullet = this.bullets.create(this.player.x, this.player.y, 'bullet-round');
+      const spreadShift = (index - spreadCenter) * 5;
+      const bullet = this.bullets.create(
+        muzzleX + sideX * spreadShift,
+        muzzleY + sideY * spreadShift,
+        'bullet-round'
+      );
       bullet.rotation = angle;
       bullet.damage = this.bulletDamage;
       bullet.pierce = this.bulletPierce;
@@ -868,12 +984,68 @@ export default class GameScene extends Phaser.Scene {
     }
 
     const table = {
-      shambler: { frame: 'zoimbie1_stand.png', hp: 42, speed: 58 + this.wave * 1.2, score: 32, touch: 1, scale: 1.06, tint: 0x9bc56f },
-      crawler: { frame: 'zoimbie1_hold.png', hp: 22 + this.wave * 2, speed: 82 + this.wave * 1.3, score: 36, touch: 1, scale: 0.84, tint: 0x7ecb61 },
-      runner: { frame: 'zoimbie1_gun.png', hp: 28 + this.wave, speed: 98 + this.wave * 1.7, score: 42, touch: 1, scale: 0.96, tint: 0xcf765d },
-      spitter: { frame: 'zoimbie1_silencer.png', hp: 36 + this.wave * 2, speed: 54 + this.wave, score: 50, touch: 1, scale: 1.04, tint: 0xc4dc76, spit: true },
-      hazmat: { frame: 'robot1_machine.png', hp: 54 + this.wave * 4, speed: 64 + this.wave * 1.1, score: 68, touch: 1, scale: 1.04, tint: 0xd7df72, burst: true },
-      brute: { frame: 'zoimbie1_machine.png', hp: 126 + this.wave * 14, speed: 43 + this.wave, score: 104, touch: 2, scale: 1.28, tint: 0x8da85f }
+      shambler: {
+        frame: 'zoimbie1_stand.png',
+        frames: ['zoimbie1_stand.png', 'zoimbie1_hold.png'],
+        hp: 42,
+        speed: 58 + this.wave * 1.2,
+        score: 32,
+        touch: 1,
+        scale: 1.06,
+        tint: 0x9bc56f
+      },
+      crawler: {
+        frame: 'zoimbie1_hold.png',
+        frames: ['zoimbie1_hold.png', 'zoimbie1_stand.png'],
+        hp: 22 + this.wave * 2,
+        speed: 82 + this.wave * 1.3,
+        score: 36,
+        touch: 1,
+        scale: 0.84,
+        tint: 0x7ecb61
+      },
+      runner: {
+        frame: 'zoimbie1_gun.png',
+        frames: ['zoimbie1_gun.png', 'zoimbie1_machine.png', 'zoimbie1_hold.png'],
+        hp: 28 + this.wave,
+        speed: 98 + this.wave * 1.7,
+        score: 42,
+        touch: 1,
+        scale: 0.96,
+        tint: 0xcf765d
+      },
+      spitter: {
+        frame: 'zoimbie1_silencer.png',
+        frames: ['zoimbie1_silencer.png', 'zoimbie1_hold.png'],
+        hp: 36 + this.wave * 2,
+        speed: 54 + this.wave,
+        score: 50,
+        touch: 1,
+        scale: 1.04,
+        tint: 0xc4dc76,
+        spit: true
+      },
+      hazmat: {
+        frame: 'robot1_machine.png',
+        frames: ['robot1_machine.png', 'robot1_gun.png'],
+        hp: 54 + this.wave * 4,
+        speed: 64 + this.wave * 1.1,
+        score: 68,
+        touch: 1,
+        scale: 1.04,
+        tint: 0xd7df72,
+        burst: true
+      },
+      brute: {
+        frame: 'zoimbie1_machine.png',
+        frames: ['zoimbie1_machine.png', 'zoimbie1_gun.png'],
+        hp: 126 + this.wave * 14,
+        speed: 43 + this.wave,
+        score: 104,
+        touch: 2,
+        scale: 1.28,
+        tint: 0x8da85f
+      }
     };
 
     const config = table[kind];
@@ -887,13 +1059,17 @@ export default class GameScene extends Phaser.Scene {
     enemy.nextSpitAt = 0;
     enemy.nextChargeAt = 0;
     enemy.wobble = Phaser.Math.FloatBetween(0, Math.PI * 2);
+    enemy.animSeed = Phaser.Math.Between(0, 800);
+    enemy.frames = config.frames;
     enemy.baseTint = config.tint;
+    enemy.baseScale = config.scale;
     enemy.setTint(config.tint);
     enemy.setScale(config.scale);
     enemy.setDepth(kind === 'brute' ? 4 : 3);
     enemy.body.setAllowGravity(false);
     enemy.setCollideWorldBounds(true);
-    enemy.shadow = this.add.image(x, y + 16, 'unit-shadow').setDepth(enemy.depth - 0.1).setAlpha(0.26).setScale(config.scale * 0.74);
+    enemy.shadowBaseScale = config.scale * 0.74;
+    enemy.shadow = this.add.image(x, y + 16, 'unit-shadow').setDepth(enemy.depth - 0.1).setAlpha(0.26).setScale(enemy.shadowBaseScale);
   }
 
   spawnBoss() {
@@ -906,13 +1082,17 @@ export default class GameScene extends Phaser.Scene {
     enemy.nextTouchAt = 0;
     enemy.nextSpitAt = 0;
     enemy.nextChargeAt = this.time.now + 1200;
+    enemy.animSeed = Phaser.Math.Between(0, 800);
+    enemy.frames = ['zoimbie1_machine.png', 'zoimbie1_gun.png', 'zoimbie1_silencer.png'];
     enemy.baseTint = 0xd0d67d;
+    enemy.baseScale = 1.54;
     enemy.setTint(enemy.baseTint);
-    enemy.setScale(1.54);
+    enemy.setScale(enemy.baseScale);
     enemy.setDepth(5);
     enemy.body.setAllowGravity(false);
     enemy.setCollideWorldBounds(true);
-    enemy.shadow = this.add.image(enemy.x, enemy.y + 20, 'unit-shadow').setDepth(4.6).setAlpha(0.3).setScale(1.2);
+    enemy.shadowBaseScale = 1.2;
+    enemy.shadow = this.add.image(enemy.x, enemy.y + 20, 'unit-shadow').setDepth(4.6).setAlpha(0.3).setScale(enemy.shadowBaseScale);
   }
 
   spawnAcid(enemy, angle) {
@@ -1272,6 +1452,58 @@ export default class GameScene extends Phaser.Scene {
     this.overlayRefs = [];
     this.overlayZones.forEach((zone) => zone.destroy());
     this.overlayZones = [];
+  }
+
+  openPauseOverlay() {
+    this.pauseReturnMode = this.mode;
+    this.mode = 'paused';
+    this.physics.world.pause();
+
+    const overlay = this.add.rectangle(800, 450, 1600, 900, 0x000000, 0.5).setDepth(40);
+    const panel = this.add.rectangle(800, 450, 620, 320, COLORS.panel, 1).setDepth(41).setStrokeStyle(2, COLORS.line, 1);
+    const title = this.add.text(800, 336, 'LOCKDOWN PAUSED', {
+      fontFamily: '"Black Ops One", "Arial Black", "Trebuchet MS", sans-serif',
+      fontSize: '40px',
+      color: COLORS.text
+    }).setOrigin(0.5).setDepth(42);
+    const body = this.add.text(800, 390, 'Resume the yard, or fall back to the main menu.\nEsc also resumes instantly.', {
+      fontFamily: '"Rajdhani", "Trebuchet MS", sans-serif',
+      fontSize: '22px',
+      color: COLORS.soft,
+      align: 'center'
+    }).setOrigin(0.5).setDepth(42);
+
+    const resume = this.createOverlayButton(626, 490, 220, 56, 'RESUME', () => {
+      this.audioSystem.click();
+      this.closePauseOverlay();
+    }, 'primary');
+    const menu = this.createOverlayButton(862, 490, 220, 56, 'MAIN MENU', () => {
+      this.audioSystem.click();
+      this.clearPauseOverlay();
+      this.scene.start('MenuScene');
+    }, 'secondary');
+
+    this.pauseRefs.push(overlay, panel, title, body, resume.shadow, resume.button, resume.text, menu.shadow, menu.button, menu.text);
+    this.pauseZones.push(resume.zone, menu.zone);
+    this.statusText.setText('Pause menu open.');
+    this.storyText.setText('Resume to keep the run, or back out to the main menu.');
+  }
+
+  clearPauseOverlay() {
+    this.pauseRefs.forEach((ref) => ref.destroy());
+    this.pauseRefs = [];
+    this.pauseZones.forEach((zone) => zone.destroy());
+    this.pauseZones = [];
+  }
+
+  closePauseOverlay() {
+    this.clearPauseOverlay();
+    this.mode = this.pauseReturnMode;
+    if (this.pauseReturnMode === 'fight') {
+      this.physics.world.resume();
+    } else {
+      this.physics.world.pause();
+    }
   }
 
   ensureDrone() {
