@@ -42,11 +42,13 @@ export default class MenuScene extends Phaser.Scene {
 
   drawBackdrop() {
     this.add.rectangle(800, 450, 1600, 900, COLORS.bg);
-    this.add.circle(168, 148, 180, 0x153122, 0.84);
-    this.add.circle(1420, 168, 146, 0x271510, 0.88);
+    this.add.circle(168, 148, 180, 0xff5a4d, 0.1);
+    this.add.circle(1420, 168, 146, 0x69c6ff, 0.1);
     this.add.circle(1326, 776, 214, 0x19241b, 0.72);
 
-    this.add.tileSprite(800, 456, 1450, 770, 'yard-floor').setTint(0x67726d).setAlpha(0.1);
+    this.add.tileSprite(800, 456, 1450, 770, 'street-road-white').setTint(0x444d52).setAlpha(0.14);
+    this.add.tileSprite(800, 152, 1450, 120, 'street-sidewalk').setTint(0x9eadb1).setAlpha(0.36);
+    this.add.tileSprite(800, 758, 1450, 120, 'street-sidewalk').setTint(0x9eadb1).setAlpha(0.32);
     this.add.rectangle(800, 450, 1450, 790, 0x0d1510, 0.82).setStrokeStyle(2, COLORS.line, 1);
 
     const markings = this.add.graphics();
@@ -57,10 +59,14 @@ export default class MenuScene extends Phaser.Scene {
     markings.lineBetween(1420, 792, 1476, 846);
 
     const stripe = this.add.graphics();
-    for (let index = 0; index < 14; index += 1) {
-      stripe.fillStyle(index % 2 === 0 ? COLORS.sand : 0x101712, 1);
-      stripe.fillTriangle(170 + index * 88, 808, 208 + index * 88, 808, 189 + index * 88, 838);
+    stripe.fillStyle(COLORS.sand, 1);
+    for (let index = 0; index < 11; index += 1) {
+      stripe.fillRect(446 + index * 64, 444, 28, 12);
     }
+
+    this.add.image(238, 722, 'prop-bush').setScale(1.1).setAlpha(0.84);
+    this.add.image(1320, 720, 'prop-rubble').setScale(1.28).setAlpha(0.82);
+    this.add.image(1360, 182, 'prop-crate-small').setScale(1.3).setAlpha(0.9);
   }
 
   createHeroPanels() {
@@ -212,7 +218,7 @@ export default class MenuScene extends Phaser.Scene {
 
     this.startButton = this.createButton(1100, 802, 260, 52, 'START CAMPAIGN', () => {
       this.audioSystem.click();
-      this.scene.start('GameScene');
+      this.scene.start('IntroScene');
     }, 'primary');
   }
 

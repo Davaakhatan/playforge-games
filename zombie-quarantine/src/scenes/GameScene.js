@@ -385,19 +385,10 @@ export default class GameScene extends Phaser.Scene {
 
   createArena() {
     this.add.rectangle(800, 450, 1420, 664, 0x0d1710).setStrokeStyle(2, COLORS.line, 1);
-    this.yardFloor = this.add.tileSprite(800, 450, ARENA.width, ARENA.height, 'yard-floor').setTint(0x7c847b).setAlpha(0.96);
-    this.yardOverlay = this.add.tileSprite(800, 450, ARENA.width, ARENA.height, 'yard-floor-cold').setTint(0x7a8879).setAlpha(0.16);
+    this.yardFloor = this.add.tileSprite(800, 450, ARENA.width, ARENA.height, 'street-road-white').setTint(0x4e5558).setAlpha(0.98);
+    this.yardOverlay = this.add.tileSprite(800, 450, ARENA.width, ARENA.height, 'street-sidewalk').setTint(0x859199).setAlpha(0.1);
     this.yardFrame = this.add.rectangle(800, 450, ARENA.width, ARENA.height, COLORS.yard, 0.12).setStrokeStyle(2, COLORS.yardEdge, 1);
-
-    const markings = this.add.graphics();
-    markings.lineStyle(2, 0x233125, 0.9);
-    for (let x = ARENA.x + 80; x < ARENA.right - 60; x += 160) {
-      markings.lineBetween(x, ARENA.y + 24, x + 50, ARENA.y + 24);
-      markings.lineBetween(x, ARENA.bottom - 24, x + 50, ARENA.bottom - 24);
-    }
-    for (let y = ARENA.y + 72; y < ARENA.bottom - 48; y += 120) {
-      markings.lineBetween(ARENA.x + 30, y, ARENA.right - 30, y);
-    }
+    this.districtDecorRefs = [];
 
     this.barricades = this.physics.add.staticGroup();
     this.barrels = this.physics.add.staticGroup();
@@ -577,8 +568,77 @@ export default class GameScene extends Phaser.Scene {
   }
 
   applyDistrictLayout(district) {
-    this.yardFloor.setTint(district.floorTint);
-    this.yardOverlay.setTint(district.overlayTint);
+    this.districtDecorRefs.forEach((ref) => ref.destroy());
+    this.districtDecorRefs = [];
+
+    const refs = [];
+    const graphics = this.add.graphics().setDepth(1.2);
+    refs.push(graphics);
+
+    if (district.id === 'south-fence') {
+      this.yardFloor.setTexture('street-road-yellow');
+      this.yardFloor.setTint(0x4c5257);
+      this.yardOverlay.setTexture('street-sidewalk');
+      this.yardOverlay.setTint(0x9aacb1);
+      this.yardOverlay.setAlpha(0.12);
+      refs.push(this.add.tileSprite(248, 450, 250, 604, 'street-grass').setTint(0x4a6a49).setDepth(1.1));
+      refs.push(this.add.tileSprite(1352, 450, 250, 604, 'street-grass').setTint(0x4a6a49).setDepth(1.1));
+      refs.push(this.add.tileSprite(420, 450, 94, 604, 'street-sidewalk').setTint(0x98aab1).setDepth(1.15));
+      refs.push(this.add.tileSprite(1180, 450, 94, 604, 'street-sidewalk').setTint(0x98aab1).setDepth(1.15));
+      graphics.fillStyle(0xf4cd70, 1);
+      for (let y = 180; y < 700; y += 72) {
+        graphics.fillRect(790, y, 20, 28);
+      }
+      graphics.lineStyle(4, 0xff8f59, 1);
+      graphics.lineBetween(454, 188, 1146, 188);
+      graphics.lineBetween(454, 214, 1146, 214);
+    } else if (district.id === 'fuel-yard') {
+      this.yardFloor.setTexture('street-dirt');
+      this.yardFloor.setTint(0x8a6f5f);
+      this.yardOverlay.setTexture('street-road-yellow');
+      this.yardOverlay.setTint(0x4c5257);
+      this.yardOverlay.setAlpha(0.38);
+      refs.push(this.add.tileSprite(800, 492, 1180, 224, 'street-road-yellow').setTint(0x474d52).setDepth(1.16));
+      refs.push(this.add.tileSprite(800, 206, 1180, 122, 'street-sidewalk').setTint(0xadb9bf).setDepth(1.14).setAlpha(0.7));
+      refs.push(this.add.tileSprite(800, 694, 1180, 100, 'street-sidewalk').setTint(0xadb9bf).setDepth(1.14).setAlpha(0.68));
+      graphics.lineStyle(4, 0xf5cc6b, 1);
+      graphics.strokeRect(332, 318, 936, 348);
+      for (let x = 378; x < 1220; x += 96) {
+        graphics.lineBetween(x, 426, x + 42, 426);
+      }
+    } else if (district.id === 'clinic-block') {
+      this.yardFloor.setTexture('street-sidewalk');
+      this.yardFloor.setTint(0xc0cdd4);
+      this.yardOverlay.setTexture('street-road-white');
+      this.yardOverlay.setTint(0x4d5459);
+      this.yardOverlay.setAlpha(0.24);
+      refs.push(this.add.tileSprite(800, 438, 1360, 188, 'street-road-white').setTint(0x4d5459).setDepth(1.16));
+      refs.push(this.add.tileSprite(800, 232, 1360, 138, 'street-sidewalk').setTint(0xd5e0e7).setDepth(1.15).setAlpha(0.82));
+      refs.push(this.add.tileSprite(800, 662, 1360, 118, 'street-sidewalk').setTint(0xd5e0e7).setDepth(1.15).setAlpha(0.82));
+      graphics.fillStyle(0xf7f8f8, 1);
+      for (let x = 236; x < 1366; x += 78) {
+        graphics.fillRect(x, 356, 34, 164);
+      }
+    } else {
+      this.yardFloor.setTexture('street-road-white');
+      this.yardFloor.setTint(0x50575a);
+      this.yardOverlay.setTexture('street-sidewalk');
+      this.yardOverlay.setTint(0x94a59d);
+      this.yardOverlay.setAlpha(0.22);
+      refs.push(this.add.tileSprite(800, 194, 1360, 120, 'street-sidewalk').setTint(0xa2b3a9).setDepth(1.12));
+      refs.push(this.add.tileSprite(800, 706, 1360, 92, 'street-sidewalk').setTint(0xa2b3a9).setDepth(1.12));
+      graphics.lineStyle(6, 0xf5cc6b, 1);
+      graphics.strokeCircle(800, 450, 148);
+      graphics.lineStyle(3, 0xecf4eb, 0.8);
+      graphics.strokeCircle(800, 450, 102);
+      graphics.lineBetween(800, 310, 800, 590);
+      graphics.lineBetween(660, 450, 940, 450);
+    }
+
+    refs.push(this.add.image(292, 250, 'prop-bush').setScale(1.05).setDepth(1.22).setAlpha(0.84));
+    refs.push(this.add.image(1288, 624, 'prop-rubble').setScale(1.12).setDepth(1.22).setAlpha(0.78));
+    refs.push(this.add.image(1184, 236, 'prop-crate-small').setScale(1.25).setDepth(1.22).setAlpha(0.9));
+    this.districtDecorRefs = refs;
 
     this.barricades.clear(true, true);
     district.layout.barricades.forEach(([x, y]) => {

@@ -31,8 +31,16 @@ export default class BootScene extends Phaser.Scene {
   createTextures() {
     this.makePatternTexture('yard-floor', 'kenney-tiles', 0, 384, 128, 128, 256, 256);
     this.makePatternTexture('yard-floor-cold', 'kenney-tiles', 0, 512, 128, 128, 256, 256);
+    this.makePatternTexture('street-grass', 'kenney-tiles', 0, 0, 128, 128, 256, 256);
+    this.makePatternTexture('street-dirt', 'kenney-tiles', 128, 0, 128, 128, 256, 256);
+    this.makePatternTexture('street-sidewalk', 'kenney-tiles', 256, 0, 128, 128, 256, 256);
+    this.makePatternTexture('street-road-yellow', 'kenney-tiles', 384, 0, 128, 128, 256, 256);
+    this.makePatternTexture('street-road-white', 'kenney-tiles', 512, 0, 128, 128, 256, 256);
     this.makeShadowTexture();
     this.makeBulletTexture();
+    this.makeCropTexture('prop-bush', 'kenney-tiles', 714, 254, 92, 92);
+    this.makeCropTexture('prop-rubble', 'kenney-tiles', 798, 344, 104, 78);
+    this.makeCropTexture('prop-crate-small', 'kenney-tiles', 778, 234, 44, 44);
     this.makeDroneTexture();
     this.makeOrbTexture('acid-orb', 0x9ded72, 14);
     this.makeCrateTexture();
@@ -53,6 +61,14 @@ export default class BootScene extends Phaser.Scene {
       }
     }
 
+    texture.refresh();
+  }
+
+  makeCropTexture(key, sourceKey, sx, sy, sw, sh) {
+    const source = this.textures.get(sourceKey).getSourceImage();
+    const texture = this.textures.createCanvas(key, sw, sh);
+    const context = texture.getContext();
+    context.drawImage(source, sx, sy, sw, sh, 0, 0, sw, sh);
     texture.refresh();
   }
 
