@@ -732,7 +732,7 @@ export default class GameScene extends Phaser.Scene {
 
   handleAim() {
     const target = this.getAimPoint();
-    this.player.rotation = Phaser.Math.Angle.Between(this.player.x, this.player.y, target.x, target.y) + Math.PI / 2;
+    this.player.rotation = Phaser.Math.Angle.Between(this.player.x, this.player.y, target.x, target.y);
   }
 
   updatePlayerAppearance(time) {
@@ -839,7 +839,7 @@ export default class GameScene extends Phaser.Scene {
       }
 
       this.updateEnemyAppearance(enemy, time, distance);
-      enemy.rotation = angle + Math.PI / 2;
+      enemy.rotation = angle;
     });
   }
 
@@ -920,8 +920,8 @@ export default class GameScene extends Phaser.Scene {
     const forwardY = Math.sin(baseAngle);
     const sideX = -forwardY;
     const sideY = forwardX;
-    const muzzleX = this.player.x + forwardX * 26 + sideX * 6;
-    const muzzleY = this.player.y + forwardY * 26 + sideY * 6;
+    const muzzleX = this.player.x + forwardX * 28 + sideX * 2;
+    const muzzleY = this.player.y + forwardY * 28 + sideY * 2;
 
     for (let index = 0; index < this.projectilesPerShot; index += 1) {
       const offset = (index - spreadCenter) * this.spreadAngle;
