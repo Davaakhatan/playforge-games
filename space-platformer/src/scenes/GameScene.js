@@ -1455,6 +1455,8 @@ export default class GameScene extends Phaser.Scene {
 
     this.dropBossCharge();
     this.resetJumpBoost();
+    this.player.setData('airJumpsUsed', 0);
+    this.player.setData('touchJumpConsumed', !!this.touchJumpPressed);
     this.lives--;
     this.livesText.setText(`Lives: ${this.lives}`);
     this.playSound('hurt', { volume: 0.5 });

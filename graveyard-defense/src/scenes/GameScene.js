@@ -8,6 +8,7 @@ export default class GameScene extends Phaser.Scene {
     this.waveActive = false;
     this.selectedTower = null;
     this.towerCosts = { cross: 25, pillar: 40, fire: 60, lantern: 50, altar: 75 };
+    this.pending = 0;
     this.towers = [];
     this.enemies = [];
     this.projectiles = [];
@@ -46,7 +47,7 @@ export default class GameScene extends Phaser.Scene {
       {x:600,y:50},{x:600,y:280},{x:700,y:400},{x:700,y:550},{x:900,y:200},{x:900,y:500},{x:1000,y:350}
     ];
     positions.forEach(pos => {
-      const zone = this.add.circle(pos.x, pos.y, 30, 0x444444, 0.3).setInteractive({ useHandCursor: true });
+      const zone = this.add.circle(pos.x, pos.y, 30, 0x7162af, 0.55).setStrokeStyle(2, 0xafa4ff).setInteractive({ useHandCursor: true });
       zone.setData('hasTower', false);
       zone.on('pointerdown', () => this.onZoneClick(zone));
       zone.on('pointerover', () => { if (!zone.getData('hasTower')) zone.setFillStyle(0x00ff00, 0.3); });
@@ -64,8 +65,8 @@ export default class GameScene extends Phaser.Scene {
     this.towerButtons = [];
     towerTypes.forEach((t, i) => {
       const y = 100 + i * 55;
-      const btn = this.add.image(width - 240, y, t.key).setScale(0.4).setInteractive({ useHandCursor: true });
-      this.add.text(width - 200, y, `${t.key} ($${t.cost})`, { fontSize: '14px', color: '#fff' }).setOrigin(0, 0.5);
+      const btn = this.add.image(width - 240, y, t.key).setDisplaySize(48,48).setInteractive({ useHandCursor: true });
+      this.add.text(width - 200, y, `${t.key} ($${t.cost})`, { fontSize: '21px', color: '#fff' }).setOrigin(0, 0.5);
       btn.on('pointerdown', () => { this.selectedTower = t.key; this.towerButtons.forEach(b => b.clearTint()); btn.setTint(0x00ff00); });
       this.towerButtons.push(btn);
     });
@@ -76,12 +77,16 @@ export default class GameScene extends Phaser.Scene {
     this.coins -= this.towerCosts[this.selectedTower];
     this.coinsText.setText(`Coins: ${this.coins}`);
     zone.setData('hasTower', true).setVisible(false);
-    const tower = this.add.image(zone.x, zone.y, this.selectedTower).setScale(0.6);
+    const tower = this.add.image(zone.x, zone.y, this.selectedTower).setDisplaySize(62,62);
     tower.setData('type', this.selectedTower);
     tower.setData('lastFired', 0);
-    tower.setData('range', 150);
-    tower.setData('damage', this.selectedTower === 'cross' ? 1 : 0.5);
-    tower.setData('fireRate', 800);
+    const [range, damage, rate] = {
+      cross: [150, 1, 800], pillar: [215, 2, 1250], fire: [135, 1, 300],
+      lantern: [250, 1, 550], altar: [180, 3, 900]
+    }[this.selectedTower];
+    tower.setData('range', range);
+    tower.setData('damage', damage);
+    tower.setData('fireRate', rate);
     this.towers.push(tower);
   }
 
@@ -93,12 +98,14 @@ export default class GameScene extends Phaser.Scene {
     this.startWaveBtn.setVisible(false);
 
     const count = 5 + this.wave * 2;
+    this.pending = count;
     const types = this.wave < 3 ? ['zombie'] : this.wave < 5 ? ['zombie','skeleton'] : ['zombie','skeleton','ghost'];
     for (let i = 0; i < count; i++) this.time.delayedCall(i * 1000, () => this.spawnEnemy(Phaser.Math.RND.pick(types)));
   }
 
   spawnEnemy(type) {
-    const enemy = this.add.image(this.waypoints[0].x, this.waypoints[0].y, type).setScale(0.8);
+    this.pending--;
+    const enemy = this.add.image(this.waypoints[0].x, this.waypoints[0].y, type).setDisplaySize(52,58);
     enemy.setData('type', type);
     enemy.setData('health', type === 'ghost' ? 3 : type === 'skeleton' ? 2 : 1);
     enemy.setData('maxHealth', enemy.getData('health'));
@@ -111,15 +118,19 @@ export default class GameScene extends Phaser.Scene {
     this.enemies.push(enemy);
   }
 
-  update(time) {
-    this.enemies.forEach((enemy, idx) => {
+  update(time, delta) {
+    if (this.lives <= 0) return;
+    const step = Math.min(50, delta) * 0.06;
+    [...this.enemies].reverse().forEach(enemy => {
+      if (this.lives <= 0) return;
+      const idx = this.enemies.indexOf(enemy);
       const wp = enemy.getData('waypoint');
       if (wp >= this.waypoints.length) { this.enemyReachBase(enemy, idx); return; }
       const target = this.waypoints[wp];
-      const speed = enemy.getData('speed') * 1.5;
+      const speed = enemy.getData('speed') * 1.5 * step;
       const dx = target.x - enemy.x, dy = target.y - enemy.y;
       const dist = Math.sqrt(dx*dx + dy*dy);
-      if (dist < 5) enemy.setData('waypoint', wp + 1);
+      if (dist <= Math.max(5, speed)) enemy.setData('waypoint', wp + 1);
       else { enemy.x += (dx/dist) * speed; enemy.y += (dy/dist) * speed; }
       const hpBar = enemy.getData('hpBar');
       hpBar.clear().fillStyle(0x00ff00, 1).fillRect(enemy.x - 20, enemy.y - 40, 40 * (enemy.getData('health') / enemy.getData('maxHealth')), 5);
@@ -137,12 +148,12 @@ export default class GameScene extends Phaser.Scene {
       if (!target || !this.enemies.includes(target)) { proj.destroy(); return false; }
       const dx = target.x - proj.x, dy = target.y - proj.y;
       const dist = Math.sqrt(dx*dx + dy*dy);
-      if (dist < 10) { this.hitEnemy(target, proj.getData('damage')); proj.destroy(); return false; }
-      proj.x += (dx/dist) * 8; proj.y += (dy/dist) * 8;
+      if (dist <= Math.max(10, 8 * step)) { this.hitEnemy(target, proj.getData('damage')); proj.destroy(); return false; }
+      proj.x += (dx/dist) * 8 * step; proj.y += (dy/dist) * 8 * step;
       return true;
     });
 
-    if (this.waveActive && this.enemies.length === 0) {
+    if (this.waveActive && !this.pending && this.enemies.length === 0) {
       this.waveActive = false;
       this.startWaveBtn.setVisible(true);
       this.coins += 20 + this.wave * 5;

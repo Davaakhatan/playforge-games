@@ -811,7 +811,7 @@ export default class GameScene extends Phaser.Scene {
 
     this.playerShadow.setPosition(this.player.x, this.player.y + 18);
     this.handlePlayerMovement(time);
-    this.updateDrone(time);
+    this.updateDrone(time, delta);
 
     if (this.mode === 'fight') {
       this.handleAim();
@@ -1354,7 +1354,7 @@ export default class GameScene extends Phaser.Scene {
       return;
     }
 
-    this.health -= amount;
+    this.health = Math.max(0, this.health - amount);
     this.invulnerableUntil = this.time.now + 850;
     this.player.setTintFill(0xffb3b0);
     if (knockbackX || knockbackY) {
@@ -1658,12 +1658,12 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
-  updateDrone(time) {
+  updateDrone(time, delta) {
     if (!this.drone) {
       return;
     }
 
-    this.droneOrbit += 0.04;
+    this.droneOrbit += Math.min(50, delta) * 0.0024;
     this.drone.x = this.player.x + Math.cos(this.droneOrbit) * 38;
     this.drone.y = this.player.y + Math.sin(this.droneOrbit) * 28 - 6;
     this.drone.rotation = this.droneOrbit + Math.PI / 2;

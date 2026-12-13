@@ -1685,8 +1685,8 @@ export default class GameScene extends Phaser.Scene {
     }
 
     const wasCleanRoom = this.roomDamageTaken === 0;
-    this.roomDamageTaken += amount;
-    this.health -= amount;
+    this.roomDamageTaken += Math.min(this.health, amount);
+    this.health = Math.max(0, this.health - amount);
     this.invulnerableUntil = time + 900;
     this.dashActiveUntil = 0;
     this.audioManager?.playHit();

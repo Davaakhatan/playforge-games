@@ -4,7 +4,7 @@ export default class GameScene extends Phaser.Scene {
   init() {
     this.money = 500; this.reputation = 50; this.day = 1;
     this.selectedItem = null; this.placements = []; this.visitors = [];
-    this.income = 0; this.costs = 0;
+    this.earned = 0; this.income = 0; this.costs = 0;
   }
 
   create() {
@@ -25,7 +25,7 @@ export default class GameScene extends Phaser.Scene {
 
     // Click to place
     this.input.on('pointerdown', (pointer) => {
-      if (pointer.y > height - 120 || pointer.x > width - 200) return;
+      if (pointer.y < 128 || pointer.y > height - 120 || pointer.x > width - 200) return;
       this.placeItem(pointer.x, pointer.y);
     });
 
@@ -68,13 +68,13 @@ export default class GameScene extends Phaser.Scene {
     this.shopButtons = [];
     items.forEach((item, i) => {
       const x = 100 + i * 140;
-      const btn = this.add.image(x, shopY, item.key).setScale(0.4).setInteractive({ useHandCursor: true });
-      const label = this.add.text(x, shopY + 30, `$${item.cost}`, { fontSize: '14px', color: '#ccc' }).setOrigin(0.5);
+      const btn = this.add.image(x, shopY, item.key).setDisplaySize(46,46).setInteractive({ useHandCursor: true });
+      const label = this.add.text(x, shopY + 34, `$${item.cost}`, { fontSize: '18px', color: '#ccc' }).setOrigin(0.5);
 
       btn.setData('item', item);
       btn.on('pointerdown', () => this.selectItem(btn, item));
-      btn.on('pointerover', () => btn.setScale(0.5).setTint(0x00ff00));
-      btn.on('pointerout', () => { if (this.selectedItem !== item) btn.setScale(0.4).clearTint(); });
+      btn.on('pointerover', () => btn.setDisplaySize(54,54).setTint(0x00ff00));
+      btn.on('pointerout', () => { if (this.selectedItem !== item) btn.setDisplaySize(46,46).clearTint(); });
       this.shopButtons.push(btn);
     });
 
@@ -84,8 +84,8 @@ export default class GameScene extends Phaser.Scene {
   selectItem(btn, item) {
     this.selectedItem = item;
     this.selectedText.setText(`${item.name}`);
-    this.shopButtons.forEach(b => b.setScale(0.4).clearTint());
-    btn.setScale(0.5).setTint(0x00ff00);
+    this.shopButtons.forEach(b => b.setDisplaySize(46,46).clearTint());
+    btn.setDisplaySize(54,54).setTint(0x00ff00);
   }
 
   placeItem(x, y) {
@@ -101,7 +101,7 @@ export default class GameScene extends Phaser.Scene {
     this.money -= this.selectedItem.cost;
     this.moneyText.setText(`Money: $${this.money}`);
 
-    const placed = this.add.image(gridX, gridY, this.selectedItem.key).setScale(0.5);
+    const placed = this.add.image(gridX, gridY, this.selectedItem.key).setDisplaySize(54,54);
     placed.setData('income', this.selectedItem.income);
     placed.setData('rep', this.selectedItem.rep || 0);
     this.placements.push({ x: gridX, y: gridY, item: placed });
@@ -158,6 +158,7 @@ export default class GameScene extends Phaser.Scene {
 
     // Collect income, pay costs
     this.money += this.income;
+    this.earned += this.income;
     this.costs = Math.floor(this.placements.length * 2);
     this.money -= this.costs;
 
@@ -167,7 +168,7 @@ export default class GameScene extends Phaser.Scene {
     // Check game over
     if (this.money < 0) {
       const best = localStorage.getItem('tycoonBestMoney') || 0;
-      const total = this.income * this.day;
+      const total = this.earned;
       if (total > best) localStorage.setItem('tycoonBestMoney', total);
       this.scene.start('GameOverScene', { day: this.day, money: total });
     }

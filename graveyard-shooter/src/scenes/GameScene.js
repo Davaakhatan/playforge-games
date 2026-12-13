@@ -23,8 +23,8 @@ export default class GameScene extends Phaser.Scene {
     this.createObstacles();
 
     // Player
-    this.player = this.physics.add.sprite(width/2, height/2, 'keeper').setScale(1.2).setCollideWorldBounds(true).setDepth(10);
-    this.player.body.setSize(50, 50);
+    this.player = this.physics.add.sprite(width/2, height/2, 'keeper').setDisplaySize(56,64).setCollideWorldBounds(true).setDepth(10);
+    this.player.body.setSize(this.player.width * 0.8, this.player.height * 0.9);
 
     // Bullets
     this.bullets = this.physics.add.group({ defaultKey: 'candle', maxSize: 50 });
@@ -112,7 +112,8 @@ export default class GameScene extends Phaser.Scene {
 
     const type = Phaser.Math.RND.pick(types);
     const enemy = this.enemies.create(x, y, type).setScale(1);
-    enemy.body.setSize(40, 60);
+    enemy.setDisplaySize(48,56);
+      enemy.body.setSize(enemy.width * 0.8, enemy.height * 0.9);
     enemy.setData('type', type);
     enemy.setData('health', type === 'vampire' ? 5 : type === 'ghost' ? 2 : 1);
     enemy.setData('speed', type === 'ghost' ? 120 : type === 'skeleton' ? 100 : 80);
@@ -209,6 +210,7 @@ export default class GameScene extends Phaser.Scene {
     else if (this.wasd.right.isDown) this.player.setVelocityX(speed);
     if (this.wasd.up.isDown) this.player.setVelocityY(-speed);
     else if (this.wasd.down.isDown) this.player.setVelocityY(speed);
+    this.player.body.velocity.limit(speed);
 
     // Player rotation toward mouse
     const angle = Phaser.Math.Angle.Between(this.player.x, this.player.y, this.input.x, this.input.y);
@@ -223,6 +225,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   gameOver() {
+    if (this.isGameOver) return;
     this.isGameOver = true;
     this.cameras.main.flash(500, 255, 0, 0);
 

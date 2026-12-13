@@ -281,7 +281,7 @@ export default class GameScene extends Phaser.Scene {
           return;
         }
 
-        this.timeRemaining = Math.max(0, this.timeRemaining - 0.1);
+        this.timeRemaining = Math.max(0, (Math.round(this.timeRemaining * 10) - 1) / 10);
         this.refreshHud();
 
         if (this.timeRemaining <= 0) {

@@ -769,7 +769,7 @@ export default class GameScene extends Phaser.Scene {
       this.spawnShard();
     }
 
-    const dt = delta / 1000;
+    const dt = Math.min(delta, 50) / 1000;
     this.player.currentRadius = Phaser.Math.Linear(
       this.player.currentRadius,
       this.player.targetRadius,

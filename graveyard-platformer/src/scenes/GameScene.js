@@ -8,7 +8,7 @@ export default class GameScene extends Phaser.Scene {
     this.canDoubleJump = false;
     this.isInvincible = false;
     this.levelComplete = false;
-    this.startTime = Date.now();
+    this.elapsedMs = 0;
   }
 
   create() {
@@ -22,8 +22,8 @@ export default class GameScene extends Phaser.Scene {
     this.createLevel();
 
     // Player
-    this.player = this.physics.add.sprite(100, height - 150, 'keeper').setScale(1.2).setCollideWorldBounds(true).setBounce(0.1);
-    this.player.body.setSize(40, 80);
+    this.player = this.physics.add.sprite(100, height - 150, 'keeper').setDisplaySize(52, 64).setCollideWorldBounds(true).setBounce(0.1);
+    this.player.body.setSize(this.player.width * 0.76, this.player.height * 0.95);
 
     // Enemies
     this.enemies = this.physics.add.group();
@@ -34,7 +34,7 @@ export default class GameScene extends Phaser.Scene {
     this.createSouls();
 
     // Exit portal
-    this.exit = this.physics.add.staticImage(width - 100, height - 180, 'crypt').setScale(0.8).setAlpha(0.3).setTint(0x888888);
+    this.exit = this.physics.add.staticImage(width - 100, height - 180, 'crypt').setDisplaySize(84, 92).refreshBody().setAlpha(0.3).setTint(0x888888);
 
     // Collisions
     this.physics.add.collider(this.player, this.platforms);
@@ -59,7 +59,7 @@ export default class GameScene extends Phaser.Scene {
 
     // Ground
     for (let i = 0; i < 20; i++) {
-      this.platforms.create(i * 70, height - 40, 'stone-wall').setScale(0.7).refreshBody();
+      this.platforms.create(i * 70, height - 40, 'stone-wall').setDisplaySize(70, 32).refreshBody();
     }
 
     // Platforms
@@ -76,7 +76,7 @@ export default class GameScene extends Phaser.Scene {
 
     platformData.forEach(p => {
       for (let i = 0; i < p.count; i++) {
-        this.platforms.create(p.x + i * 70, p.y, 'brick-wall').setScale(0.7).refreshBody();
+        this.platforms.create(p.x + i * 70, p.y, 'brick-wall').setDisplaySize(70, 32).refreshBody();
       }
     });
 
@@ -124,7 +124,7 @@ export default class GameScene extends Phaser.Scene {
     ];
 
     soulPositions.forEach((pos, i) => {
-      const soul = this.souls.create(pos.x, pos.y, 'candle').setScale(0.6);
+      const soul = this.souls.create(pos.x, pos.y, 'candle').setDisplaySize(32, 38);
       soul.body.setAllowGravity(false);
       this.tweens.add({ targets: soul, y: pos.y - 10, duration: 800 + i * 50, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     });
@@ -138,11 +138,12 @@ export default class GameScene extends Phaser.Scene {
     this.timerText = this.add.text(this.cameras.main.width - 20, 20, 'Time: 0s', { fontSize: '24px', color: '#ffcc00' }).setOrigin(1, 0);
   }
 
-  update() {
+  update(time, delta) {
+    if (!this.levelComplete) this.elapsedMs += delta;
     if (this.levelComplete) return;
 
     // Timer
-    const elapsed = Math.floor((Date.now() - this.startTime) / 1000);
+    const elapsed = Math.floor(this.elapsedMs / 1000);
     this.timerText.setText(`Time: ${elapsed}s`);
 
     // Player movement
@@ -215,24 +216,25 @@ export default class GameScene extends Phaser.Scene {
   }
 
   hitEnemy(player, enemy) {
-    if (this.isInvincible) return;
+    if (this.isInvincible || this.levelComplete || this.lives <= 0) return;
     this.loseLife();
   }
 
   loseLife() {
-    if (this.isInvincible) return;
+    if (this.isInvincible || this.levelComplete || this.lives <= 0) return;
     this.lives--;
     this.livesText.setText(`Lives: ${this.lives}`);
     this.cameras.main.shake(200, 0.02);
 
     if (this.lives <= 0) {
-      this.scene.start('GameOverScene', { win: false, souls: this.soulsCollected, time: Math.floor((Date.now() - this.startTime) / 1000) });
+      this.scene.start('GameOverScene', { win: false, souls: this.soulsCollected, time: Math.floor(this.elapsedMs / 1000) });
       return;
     }
 
     // Respawn
     this.isInvincible = true;
-    this.player.setPosition(100, this.cameras.main.height - 150);
+    this.player.setPosition(100, this.cameras.main.height - 150).setVelocity(0);
+    this.canDoubleJump = false;
     this.player.setTint(0xff0000);
     this.time.delayedCall(2000, () => { this.isInvincible = false; this.player.clearTint(); });
   }
@@ -240,7 +242,7 @@ export default class GameScene extends Phaser.Scene {
   reachExit() {
     if (this.soulsCollected < this.totalSouls || this.levelComplete) return;
     this.levelComplete = true;
-    const time = Math.floor((Date.now() - this.startTime) / 1000);
+    const time = Math.floor(this.elapsedMs / 1000);
 
     const best = localStorage.getItem('platformerHighScore') || 9999;
     if (time < best) localStorage.setItem('platformerHighScore', time);
