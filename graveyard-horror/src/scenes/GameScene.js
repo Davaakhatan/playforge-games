@@ -580,7 +580,7 @@ export default class GameScene extends Phaser.Scene {
           }
         } else {
           // Patrol in circle
-          enemy.patrolAngle += 0.01;
+          enemy.patrolAngle += 0.01 * Math.min(delta, 50) * 0.06;
           const targetX = enemy.patrolPoint.x + Math.cos(enemy.patrolAngle) * enemy.patrolRadius;
           const targetY = enemy.patrolPoint.y + Math.sin(enemy.patrolAngle) * enemy.patrolRadius;
           this.physics.moveTo(enemy, targetX, targetY, enemy.speed * 0.5);
@@ -598,7 +598,7 @@ export default class GameScene extends Phaser.Scene {
 
   updateLantern(delta) {
     // Oil depletes over time (slower rate)
-    this.lanternOil -= 0.004;
+    this.lanternOil -= 0.004 * Math.min(delta, 50) * 0.06;
 
     // Light radius based on oil level (minimum 50% of base)
     const oilFactor = Math.max(0.5, this.lanternOil / 100);
@@ -627,26 +627,26 @@ export default class GameScene extends Phaser.Scene {
         nearEnemy = true;
         // Sanity drains slower
         const drainRate = 0.03 * (1 - dist / 150);
-        this.sanity -= drainRate;
+        this.sanity -= drainRate * Math.min(delta, 50) * 0.06;
       }
     });
 
     // Recover sanity faster when safe
     if (!nearEnemy && this.sanity < 100) {
-      this.sanity += 0.03;
+      this.sanity += 0.03 * Math.min(delta, 50) * 0.06;
     }
 
     // Near candles restores sanity faster
     this.candles.forEach(candle => {
       const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, candle.x, candle.y);
       if (dist < candle.radius && this.sanity < 100) {
-        this.sanity += 0.05;
+        this.sanity += 0.05 * Math.min(delta, 50) * 0.06;
       }
     });
 
     // Hiding restores sanity faster
     if (this.isHiding && this.sanity < 100) {
-      this.sanity += 0.05;
+      this.sanity += 0.05 * Math.min(delta, 50) * 0.06;
     }
 
     this.sanity = Phaser.Math.Clamp(this.sanity, 0, 100);

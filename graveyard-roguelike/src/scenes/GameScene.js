@@ -1,8 +1,9 @@
 export default class GameScene extends Phaser.Scene {
   constructor() { super({ key: 'GameScene' }); }
 
-  init() {
-    this.depth = 1; this.hp = 100; this.maxHp = 100; this.attack = 10; this.gold = 0;
+  init(data = {}) {
+    this.depth = data.depth || 1; this.hp = data.hp ?? 100; this.maxHp = 100;
+    this.attack = 10 + Math.floor(this.depth / 3) * 2; this.gold = data.gold ?? 0;
     this.roomCleared = false; this.enemies = []; this.isInvincible = false;
   }
 
@@ -10,8 +11,8 @@ export default class GameScene extends Phaser.Scene {
     const { width, height } = this.cameras.main;
     this.add.graphics().fillStyle(0x1a1a2e, 1).fillRect(0, 0, width, height);
     this.generateRoom();
-    this.player = this.physics.add.sprite(width/2, height/2, 'keeper').setScale(1.2).setCollideWorldBounds(true).setDepth(10);
-    this.player.body.setSize(40, 60);
+    this.player = this.physics.add.sprite(width/2, height/2, 'keeper').setDisplaySize(56,64).setCollideWorldBounds(true).setDepth(10);
+    this.player.body.setSize(this.player.width * 0.8, this.player.height * 0.9);
     this.wasd = this.input.keyboard.addKeys({ up: 'W', down: 'S', left: 'A', right: 'D', attack: 'SPACE' });
     this.createUI();
     this.spawnEnemies();
@@ -31,16 +32,18 @@ export default class GameScene extends Phaser.Scene {
 
   spawnEnemies() {
     const { width, height } = this.cameras.main;
-    const count = 2 + this.depth;
+    const count = Math.min(18, 2 + this.depth);
     const types = this.depth < 3 ? ['zombie'] : this.depth < 5 ? ['zombie','skeleton'] : ['zombie','skeleton','ghost'];
     for (let i = 0; i < count; i++) {
       const type = Phaser.Math.RND.pick(types);
       const enemy = this.physics.add.sprite(Phaser.Math.Between(150, width-150), Phaser.Math.Between(150, height-150), type).setScale(1);
-      enemy.body.setSize(40, 60);
+      enemy.setDisplaySize(48,56);
+      enemy.body.setSize(enemy.width * 0.8, enemy.height * 0.9);
       enemy.setData('type', type);
       enemy.setData('hp', type === 'ghost' ? 20 : type === 'skeleton' ? 30 : 20);
       enemy.setData('damage', 10 + this.depth * 2);
       if (type === 'ghost') enemy.setAlpha(0.7);
+      if (Phaser.Math.Distance.Between(enemy.x, enemy.y, this.player.x, this.player.y) < 160) enemy.x = 160;
       this.enemies.push(enemy);
     }
     this.physics.add.collider(this.enemies, this.enemies);
@@ -60,6 +63,7 @@ export default class GameScene extends Phaser.Scene {
     if (this.wasd.up.isDown) this.player.setVelocityY(-speed);
     else if (this.wasd.down.isDown) this.player.setVelocityY(speed);
 
+    this.player.body.velocity.limit(speed);
     if (Phaser.Input.Keyboard.JustDown(this.wasd.attack)) this.attackEnemies();
 
     this.enemies.forEach(e => {
@@ -75,7 +79,7 @@ export default class GameScene extends Phaser.Scene {
 
   attackEnemies() {
     const range = 80;
-    this.enemies.forEach((e, i) => {
+    [...this.enemies].forEach(e => {
       if (Phaser.Math.Distance.Between(this.player.x, this.player.y, e.x, e.y) < range) {
         let hp = e.getData('hp') - this.attack;
         e.setData('hp', hp);
@@ -85,14 +89,15 @@ export default class GameScene extends Phaser.Scene {
           this.gold += 10;
           this.goldText.setText(`Gold: ${this.gold}`);
           this.tweens.add({ targets: e, alpha: 0, scale: 0.5, duration: 200, onComplete: () => e.destroy() });
-          this.enemies.splice(i, 1);
+          e.body.enable = false;
+          this.enemies.splice(this.enemies.indexOf(e), 1);
         }
       }
     });
   }
 
   playerHit(player, enemy) {
-    if (this.isInvincible) return;
+    if (this.isInvincible || this.hp <= 0 || !enemy.body.enable) return;
     this.isInvincible = true;
     this.hp -= enemy.getData('damage');
     this.hpText.setText(`HP: ${this.hp}/${this.maxHp}`);
@@ -125,7 +130,7 @@ export default class GameScene extends Phaser.Scene {
     this.depth++;
     const best = localStorage.getItem('roguelikeBest') || 0;
     if (this.depth > best) localStorage.setItem('roguelikeBest', this.depth);
-    this.scene.restart();
+    this.scene.restart({depth: this.depth, hp: this.hp, gold: this.gold});
   }
 
   gameOver() {

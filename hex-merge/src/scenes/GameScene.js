@@ -1339,7 +1339,7 @@ export default class GameScene extends Phaser.Scene {
     this.timerEvent = this.time.addEvent({
       delay: 1000,
       callback: () => {
-        this.timeRemaining--;
+        this.timeRemaining = Math.max(0, this.timeRemaining - 1);
         this.timerText.setText(this.formatTime(this.timeRemaining));
 
         if (this.timeRemaining <= 10) {
@@ -1368,6 +1368,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   endGame() {
+    if (this.gameOver) return;
     this.gameOver = true;
     if (this.timerEvent) this.timerEvent.remove();
 

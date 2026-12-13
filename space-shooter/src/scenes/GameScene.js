@@ -654,6 +654,7 @@ export default class GameScene extends Phaser.Scene {
       this.player.setVelocityY(speed);
     }
 
+    this.player.body.velocity.limit(speed);
     // Touch controls (joystick)
     if (this.touchMoving && this.joystickVector) {
       this.player.setVelocityX(this.joystickVector.x * speed);

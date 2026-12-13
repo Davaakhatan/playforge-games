@@ -319,7 +319,7 @@ export default class GameScene extends Phaser.Scene {
 
     // Magnet effect
     if (this.hasMagnet) {
-      this.attractPickups();
+      this.attractPickups(delta);
     }
 
     // Input handling
@@ -544,7 +544,7 @@ export default class GameScene extends Phaser.Scene {
 
   moveObjects(group, delta) {
     const speed = this.gameSpeed * delta * 0.001;
-    group.getChildren().forEach(obj => {
+    [...group.getChildren()].forEach(obj => {
       obj.x -= speed;
       // Move icon with powerup
       const icon = obj.getData?.('icon');
@@ -554,7 +554,7 @@ export default class GameScene extends Phaser.Scene {
 
   cleanupObjects() {
     [this.obstacles, this.pickups, this.enemies, this.powerups].forEach(group => {
-      group.getChildren().forEach(obj => {
+      [...group.getChildren()].forEach(obj => {
         if (obj.x < -100) {
           const icon = obj.getData?.('icon');
           if (icon) icon.destroy();
@@ -564,14 +564,14 @@ export default class GameScene extends Phaser.Scene {
     });
   }
 
-  attractPickups() {
+  attractPickups(delta) {
     const magnetRange = 200;
     this.pickups.getChildren().forEach(pickup => {
       const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, pickup.x, pickup.y);
       if (dist < magnetRange) {
         const angle = Phaser.Math.Angle.Between(pickup.x, pickup.y, this.player.x, this.player.y);
-        pickup.x += Math.cos(angle) * 5;
-        pickup.y += Math.sin(angle) * 5;
+        pickup.x += Math.cos(angle) * Math.min(dist, delta * 0.3);
+        pickup.y += Math.sin(angle) * Math.min(dist, delta * 0.3);
       }
     });
   }

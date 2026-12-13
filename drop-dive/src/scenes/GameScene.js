@@ -1035,7 +1035,7 @@ export default class GameScene extends Phaser.Scene {
     const dt = Math.min(delta, 40) / 1000;
 
     this.handleInput();
-    this.updatePlayer(time);
+    this.updatePlayer(time, dt);
     this.updateBackdrop(this.launchStarted ? dt : dt * 0.16, time);
 
     if (!this.launchStarted) {
@@ -1049,6 +1049,7 @@ export default class GameScene extends Phaser.Scene {
     this.score += this.currentSpeed * dt * (this.isSlipstreamActive() ? 0.9 : 0.54);
 
     this.updateRows(dt, time);
+    if (this.runEnded) return;
     this.updateZone();
     this.updateComboState();
     this.updateTutorialState();
@@ -1098,10 +1099,10 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
-  updatePlayer(time) {
+  updatePlayer(time, dt) {
     const targetX = this.lanes[this.targetLane];
     const smoothing = this.isPhaseActive() ? 0.34 : (this.launchStarted ? 0.24 : 0.18);
-    this.player.x = Phaser.Math.Linear(this.player.x, targetX, smoothing);
+    this.player.x = Phaser.Math.Linear(this.player.x, targetX, 1 - Math.pow(1 - smoothing, dt * 60));
     this.player.y = 180 + Math.sin(time * 0.01) * 4;
     this.player.angle = 180 + ((targetX - this.player.x) * 0.18);
     this.playerShadow.x = this.player.x;
