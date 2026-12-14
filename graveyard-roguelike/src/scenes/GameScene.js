@@ -2,7 +2,7 @@ export default class GameScene extends Phaser.Scene {
   constructor() { super({ key: 'GameScene' }); }
 
   init(data = {}) {
-    this.depth = data.depth || 1; this.hp = data.hp ?? 100; this.maxHp = 100;
+    this.readyAt=0; this.depth = data.depth || 1; this.hp = data.hp ?? 100; this.maxHp = 100;
     this.attack = 10 + Math.floor(this.depth / 3) * 2; this.gold = data.gold ?? 0;
     this.roomCleared = false; this.enemies = []; this.isInvincible = false;
   }
@@ -56,6 +56,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   update() {
+    if(this.hp<=0)return;
     const speed = 200;
     this.player.setVelocity(0);
     if (this.wasd.left.isDown) { this.player.setVelocityX(-speed); this.player.setFlipX(true); }
@@ -64,10 +65,13 @@ export default class GameScene extends Phaser.Scene {
     else if (this.wasd.down.isDown) this.player.setVelocityY(speed);
 
     this.player.body.velocity.limit(speed);
-    if (Phaser.Input.Keyboard.JustDown(this.wasd.attack)) this.attackEnemies();
+    if (this.wasd.attack.isDown && this.time.now >= (this.readyAt||0)) {
+      this.readyAt=this.time.now+280;
+      this.attackEnemies();
+    }
 
     this.enemies.forEach(e => {
-      this.physics.moveToObject(e, this.player, 50 + this.depth * 5);
+      this.physics.moveToObject(e, this.player, Math.min(150,50 + this.depth * 5));
       e.setFlipX(e.x > this.player.x);
     });
 
@@ -78,7 +82,9 @@ export default class GameScene extends Phaser.Scene {
   }
 
   attackEnemies() {
-    const range = 80;
+    const range = 105;
+    const ring=this.add.circle(this.player.x,this.player.y,range,0x71f7d1,0.12).setStrokeStyle(3,0x71f7d1);
+    this.tweens.add({targets:ring,alpha:0,duration:220,onComplete:()=>ring.destroy()});
     [...this.enemies].forEach(e => {
       if (Phaser.Math.Distance.Between(this.player.x, this.player.y, e.x, e.y) < range) {
         let hp = e.getData('hp') - this.attack;

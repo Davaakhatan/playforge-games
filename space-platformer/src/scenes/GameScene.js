@@ -400,7 +400,7 @@ export default class GameScene extends Phaser.Scene {
     // Exit portal
     const exitPos = levelData.exit || { x: 1150, y: 100 };
     this.exitPortal = this.physics.add.staticImage(exitPos.x, exitPos.y, 'effect15');
-    this.exitPortal.setScale(1.2);
+    this.exitPortal.setDisplaySize(68,76).refreshBody();
     this.exitPortal.setTint(0x00ff00);
     this.exitPortal.setAlpha(0.3);
 
@@ -879,7 +879,12 @@ export default class GameScene extends Phaser.Scene {
       }
     };
 
-    return levels[level] || levels[1];
+    const layout=levels[level] || levels[1];
+    for(const item of [...layout.parts,...layout.powerups||[]]){
+      item.y=Phaser.Math.Clamp(item.y,46,height-52);
+      item.x=Phaser.Math.Clamp(item.x,30,width-30);
+    }
+    return layout;
   }
 
   createPowerup(x, y, type) {
@@ -1091,8 +1096,10 @@ export default class GameScene extends Phaser.Scene {
   createPlatform(x, y, texture, count, scale) {
     for (let i = 0; i < count; i++) {
       const platform = this.platforms.create(x + i * 100, y, texture);
-      platform.setScale(scale);
+      if(count===3)platform.setPosition(213+i*427,y).setDisplaySize(428,36);
+      else platform.setDisplaySize(Phaser.Math.Clamp(platform.width*scale,126,206),24);
       platform.refreshBody();
+      if(count===1)Object.assign(platform.body.checkCollision,{left:false,right:false,down:false});
     }
   }
 
@@ -1100,7 +1107,7 @@ export default class GameScene extends Phaser.Scene {
     this.player = this.physics.add.sprite(100, height - 100, 'astro1');
     this.player.setScale(0.7);
     this.player.setCollideWorldBounds(true);
-    this.player.setBounce(0.1);
+    this.player.setBounce(0);
 
     // Player state
     this.player.setData('isJumping', false);
@@ -1315,7 +1322,7 @@ export default class GameScene extends Phaser.Scene {
 
     // Player movement - speed boost power-up
     const speed = this.hasSpeedBoost ? 350 : 250;
-    const jumpPower = -450;
+    const jumpPower = -500;
 
     // Horizontal movement (keyboard + touch)
     const leftPressed = this.cursors.left.isDown || this.wasd.left.isDown;
@@ -1344,7 +1351,6 @@ export default class GameScene extends Phaser.Scene {
     if (onGround) {
       this.player.setData('isJumping', false);
       this.player.setData('airJumpsUsed', 0);
-      this.player.setData('touchJumpConsumed', false);
     }
 
     // Keyboard jump

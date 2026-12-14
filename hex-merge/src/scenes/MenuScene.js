@@ -32,7 +32,7 @@ export default class MenuScene extends Phaser.Scene {
     this.createStatsDisplay();
 
     // Controls hint
-    this.add.text(width / 2, height - 30, 'Press any key or click to start with sound', {
+    this.add.text(width / 2, height - 30, 'Swipe to merge • Local duel alternates for 30 moves', {
       fontSize: '14px',
       fontFamily: 'Arial, sans-serif',
       color: '#555555'

@@ -625,6 +625,8 @@ export default class GameScene extends Phaser.Scene {
   }
 
   collectPickup(player, pickup) {
+    if(!pickup.body?.enable)return;
+    pickup.body.enable=false;
     const points = pickup.getData('points') || 10;
     const multipliedPoints = points * this.comboMultiplier * (this.hasDoubleScore ? 2 : 1);
 
@@ -651,6 +653,8 @@ export default class GameScene extends Phaser.Scene {
   }
 
   collectPowerup(player, powerup) {
+    if(!powerup.body?.enable)return;
+    powerup.body.enable=false;
     const type = powerup.getData('type');
     const icon = powerup.getData('icon');
     if (icon) icon.destroy();

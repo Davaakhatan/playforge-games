@@ -17,7 +17,7 @@ export default class GameScene extends Phaser.Scene {
     const { width } = this.cameras.main;
     this.levelText = this.add.text(20, 20, `Level: ${this.level}`, { fontSize: '28px', color: '#00cc00' });
     this.movesText = this.add.text(20, 55, `Moves: ${this.moves}`, { fontSize: '24px', color: '#fff' });
-    this.add.text(width/2, 50, 'Match the pattern on the right!', { fontSize: '20px', color: '#888' }).setOrigin(0.5);
+    this.add.text(width/2, 50, 'Tap two stones to swap • Match the right grid', { fontSize: '20px', color: '#888' }).setOrigin(0.5);
   }
 
   generatePuzzle() {
@@ -92,8 +92,8 @@ export default class GameScene extends Phaser.Scene {
       // Swap textures
       const tex1 = this.selected.texture.key;
       const tex2 = tile.texture.key;
-      this.selected.setTexture(tex2);
-      tile.setTexture(tex1);
+      this.selected.setTexture(tex2).setDisplaySize(64,64);
+      tile.setTexture(tex1).setDisplaySize(64,64);
 
       this.selected.clearTint();
       this.selected.setDisplaySize(64,64);
@@ -118,12 +118,13 @@ export default class GameScene extends Phaser.Scene {
       const { width, height } = this.cameras.main;
       this.add.text(width/2, height - 100, 'SOLVED!', { fontSize: '48px', fontFamily: 'Arial Black', color: '#00ff00', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5);
 
-      const nextBtn = this.add.text(width/2, height - 40, '[ NEXT LEVEL ]', { fontSize: '28px', color: '#00ff00' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+      const nextBtn = this.add.text(width/2, height - 40, this.level===12?'[ ALL 12 CLEARED • MENU ]':'[ NEXT LEVEL ]', { fontSize: '28px', color: '#00ff00' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
       nextBtn.on('pointerdown', () => this.nextLevel());
     }
   }
 
   nextLevel() {
+    if(this.level===12){this.scene.start('MenuScene');return}
     this.level++;
     this.moves = 0;
     this.selected = null;

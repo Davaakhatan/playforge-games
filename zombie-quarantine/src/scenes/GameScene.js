@@ -837,12 +837,13 @@ export default class GameScene extends Phaser.Scene {
     if (up) moveY -= 1;
     if (down) moveY += 1;
 
+    if(this.mode==='fight' && time-this.lastDashAt<115)return;
     const speed = this.moveSpeed;
     this.playerMoveActive = moveX !== 0 || moveY !== 0;
     if (moveX !== 0 || moveY !== 0) {
       const vector = new Phaser.Math.Vector2(moveX, moveY).normalize().scale(speed);
       this.player.setVelocity(vector.x, vector.y);
-    } else if (this.mode !== 'fight') {
+    } else {
       this.player.setVelocity(0, 0);
     }
 

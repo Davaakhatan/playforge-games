@@ -89,8 +89,7 @@ export default class GameScene extends Phaser.Scene {
 
     // Create grid(s)
     if (this.isTwoPlayer) {
-      this.grid1 = new HexGrid(this, width / 4, height / 2);
-      this.grid2 = new HexGrid(this, (width * 3) / 4, height / 2);
+      this.grid1 = new HexGrid(this, width / 2, height / 2);
       this.activeGrid = this.grid1;
     } else {
       this.grid = new HexGrid(this, width / 2, height / 2);
@@ -203,22 +202,23 @@ export default class GameScene extends Phaser.Scene {
     }
 
     // Power-up buttons
-    this.createPowerUpButtons();
+    if(!this.isTwoPlayer)this.createPowerUpButtons();
 
     // Back button
     this.createBackButton();
 
     // Undo button
-    this.createUndoButton();
+    if(!this.isTwoPlayer)this.createUndoButton();
 
     // Mute button
     this.createMuteButton();
 
     // Theme button
     this.createThemeButton();
+    if(this.isTwoPlayer){this.scoreText.setVisible(false);this.highScoreText.setVisible(false)}
 
     // Mobile swipe hint
-    if (this.isMobile()) {
+    if (!this.isTwoPlayer && this.isMobile()) {
       this.createMobileHint();
     }
   }
@@ -765,8 +765,7 @@ export default class GameScene extends Phaser.Scene {
     grid.spawnRandomTile();
 
     if (this.isTwoPlayer) {
-      this.grid2.spawnRandomTile();
-      this.grid2.spawnRandomTile();
+      this.turnLabel=this.add.text(400,620,'P1 · Swipe to merge · 30 turns',{fontSize:'23px',color:'#ffe797'}).setOrigin(.5);
     }
   }
 
@@ -792,6 +791,28 @@ export default class GameScene extends Phaser.Scene {
     // Perform slide
     const result = await grid.slide(direction);
 
+    if(this.gameOver || !this.sys.isActive())return;
+    if(this.isTwoPlayer){
+      if(result.moved){
+        if(this.moveCount%2===0)this.player1Score+=result.score;
+        else this.player2Score+=result.score;
+        this.moveCount++;
+        grid.spawnRandomTile();
+        this.p1ScoreText.setText('P1: '+this.player1Score);
+        this.p2ScoreText.setText('P2: '+this.player2Score);
+        this.turnLabel.setText('P'+(1+this.moveCount%2)+' · Swipe to merge · '+(30-this.moveCount)+' turns');
+        this.moveText.setText('Moves: '+this.moveCount);
+        this.levelText.setText('Level: '+grid.getHighestLevel());
+        if(result.merges)soundManager.playMerge(result.merges,1)
+      }
+      this.isProcessing=false;
+      if(this.moveCount>=30||!grid.canMove()){
+        this.gameOver=true;
+        this.turnLabel.setText(this.player1Score===this.player2Score?'Draw!':this.player1Score>this.player2Score?'Player 1 wins!':'Player 2 wins!');
+        this.add.text(400,666,'Rematch',{fontSize:'24px',color:'#ffffff'}).setOrigin(.5).setInteractive().on('pointerdown',()=>this.scene.restart({mode:this.gameMode}));
+      }
+      return;
+    }
     if (result.moved) {
       soundManager.playSlide();
 
