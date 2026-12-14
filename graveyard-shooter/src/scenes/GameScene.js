@@ -87,7 +87,7 @@ export default class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: ann, alpha: 0, scale: 2, duration: 1500, onComplete: () => ann.destroy() });
 
     // Spawn enemies over time
-    const enemyCount = 3 + this.wave * 2;
+    const enemyCount = this.killsForWave;
     for (let i = 0; i < enemyCount; i++) {
       this.time.delayedCall(i * 800, () => this.spawnEnemy());
     }
@@ -120,7 +120,7 @@ export default class GameScene extends Phaser.Scene {
     enemy.setData('damage', type === 'vampire' ? 30 : 10);
 
     if (type === 'ghost') enemy.setAlpha(0.7);
-    if (type === 'vampire') enemy.setTint(0xff0000).setScale(1.3);
+    if (type === 'vampire') enemy.setTint(0xff0000).setDisplaySize(65,72);
   }
 
   shoot() {
@@ -132,19 +132,23 @@ export default class GameScene extends Phaser.Scene {
     const bullet = this.bullets.get(this.player.x, this.player.y);
     if (!bullet) return;
 
+    bullet.enableBody(true,this.player.x,this.player.y,true,true);
+    const life = (bullet.getData('life') || 0) + 1;
+    bullet.setData('life',life);
     bullet.setActive(true).setVisible(true).setScale(0.5).setTint(0x00ffff);
-    bullet.body.setSize(20, 20);
+    bullet.setDisplaySize(14,20); bullet.body.setSize(bullet.width,bullet.height);
 
     const angle = Phaser.Math.Angle.Between(this.player.x, this.player.y, this.input.x, this.input.y);
     this.physics.velocityFromRotation(angle, 600, bullet.body.velocity);
     bullet.setRotation(angle);
 
     // Destroy after 2 seconds
-    this.time.delayedCall(2000, () => { if (bullet.active) { bullet.setActive(false).setVisible(false); } });
+    this.time.delayedCall(2000, () => { if (bullet.active && bullet.getData('life')===life) bullet.disableBody(true,true); });
   }
 
   hitEnemy(bullet, enemy) {
-    bullet.setActive(false).setVisible(false);
+    if (!bullet.active || !enemy.body?.enable) return;
+    bullet.disableBody(true,true);
 
     let health = enemy.getData('health') - 1;
     enemy.setData('health', health);
@@ -156,6 +160,7 @@ export default class GameScene extends Phaser.Scene {
       this.scoreText.setText(`Score: ${this.score}`);
       this.killsText.setText(`Kills: ${this.kills}/${this.killsForWave}`);
 
+      enemy.disableBody(true,false);
       // Death effect
       this.tweens.add({ targets: enemy, alpha: 0, scale: 0.5, duration: 200, onComplete: () => enemy.destroy() });
 
@@ -179,11 +184,14 @@ export default class GameScene extends Phaser.Scene {
   }
 
   playerHit(player, enemy) {
+    if (!enemy.body?.enable || this.isGameOver) return;
     const damage = enemy.getData('damage') || 10;
     this.playerHealth -= damage;
     this.healthText.setText(`Health: ${this.playerHealth}`);
 
     enemy.destroy();
+    // Replace escapes so every wave still has enough targets.
+    this.time.delayedCall(750, () => this.spawnEnemy());
     this.cameras.main.shake(100, 0.01);
     player.setTint(0xff0000);
     this.time.delayedCall(200, () => player.clearTint());
@@ -192,6 +200,8 @@ export default class GameScene extends Phaser.Scene {
   }
 
   collectPickup(player, pickup) {
+    if(!pickup.body.enable)return;
+    pickup.body.enable=false;
     if (pickup.getData('type') === 'health') {
       this.playerHealth = Math.min(100, this.playerHealth + 25);
       this.healthText.setText(`Health: ${this.playerHealth}`);
@@ -202,6 +212,7 @@ export default class GameScene extends Phaser.Scene {
   update() {
     if (this.isGameOver) return;
 
+    if(this.input.activePointer.isDown)this.shoot();
     // Player movement
     const speed = 200;
     this.player.setVelocity(0);
@@ -218,6 +229,7 @@ export default class GameScene extends Phaser.Scene {
 
     // Enemy AI - move toward player
     this.enemies.getChildren().forEach(enemy => {
+      if (!enemy.body?.enable) return;
       const speed = enemy.getData('speed') || 80;
       this.physics.moveToObject(enemy, this.player, speed);
       enemy.setFlipX(enemy.x > this.player.x);

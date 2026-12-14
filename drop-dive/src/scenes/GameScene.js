@@ -581,7 +581,7 @@ export default class GameScene extends Phaser.Scene {
     }
 
     this.targetLane = nextLane;
-    this.playerLaneChanges += 1;
+    if(this.launchStarted)this.playerLaneChanges += 1;
     this.audioManager?.playMove();
   }
 
@@ -1079,11 +1079,11 @@ export default class GameScene extends Phaser.Scene {
     const rightPressed = Phaser.Input.Keyboard.JustDown(this.cursors.right) || Phaser.Input.Keyboard.JustDown(this.keys.right);
     const phasePressed = Phaser.Input.Keyboard.JustDown(this.keys.phase) || Phaser.Input.Keyboard.JustDown(this.keys.phaseAlt);
 
-    if (leftPressed) {
+    if (leftPressed && !rightPressed) {
       this.moveLane(-1);
     }
 
-    if (rightPressed) {
+    if (rightPressed && !leftPressed) {
       this.moveLane(1);
     }
 

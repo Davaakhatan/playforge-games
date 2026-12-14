@@ -567,6 +567,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   createTouchControls() {
+    this.input.on('gameout',()=>{for(const k in this.touchState)this.touchState[k]=false});
     this.touchButtons = [];
 
     if (!this.isTouchDevice) {

@@ -14,11 +14,12 @@ export default class MenuScene extends Phaser.Scene {
     const best = localStorage.getItem('puzzleBestLevel') || 0;
     this.add.text(width/2, height/2 + 120, `Levels Completed: ${best}`, { fontSize: '24px', color: '#00cc00' }).setOrigin(0.5);
 
-    const btn = this.add.text(width/2, height/2 + 180, '[ START PUZZLE ]', { fontSize: '36px', color: '#00ff00' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    const level=Number(best)>0&&Number(best)<12?Number(best)+1:1;
+    const btn = this.add.text(width/2, height/2 + 180, level===1?'[ START PUZZLE ]':'[ RESUME '+level+' / 12 ]', { fontSize: '36px', color: '#00ff00' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
     btn.on('pointerover', () => btn.setColor('#fff').setScale(1.1));
     btn.on('pointerout', () => btn.setColor('#00ff00').setScale(1));
-    btn.on('pointerdown', () => this.scene.start('GameScene'));
+    btn.on('pointerdown', () => this.scene.start('GameScene',{level}));
     this.add.text(width/2, height - 50, 'Click gravestones to swap | Match the pattern!', { fontSize: '18px', color: '#888' }).setOrigin(0.5);
-    this.input.keyboard.once('keydown-SPACE', () => this.scene.start('GameScene'));
+    this.input.keyboard.once('keydown-SPACE', () => this.scene.start('GameScene',{level}));
   }
 }

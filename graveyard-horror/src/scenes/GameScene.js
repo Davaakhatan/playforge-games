@@ -864,6 +864,7 @@ export default class GameScene extends Phaser.Scene {
 
   showNote(text) {
     this.readingNote = true;
+    this.physics.pause();
     const { width, height } = this.cameras.main;
 
     // Dark overlay
@@ -888,17 +889,21 @@ export default class GameScene extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(202).setScrollFactor(0);
 
     // Close prompt
-    this.closePrompt = this.add.text(width / 2, height / 2 + 100, 'Press ESC or SPACE to close', {
+    this.closePrompt = this.add.text(width / 2, height / 2 + 100, 'Tap to close • ESC or SPACE', {
       fontSize: '16px',
       color: '#666'
     }).setOrigin(0.5).setDepth(202).setScrollFactor(0);
 
-    this.input.keyboard.once('keydown-SPACE', () => this.closeNote());
+    this.closePrompt.setInteractive().once('pointerdown',()=>this.closeNote());
+    this.noteBackground.setInteractive(new Phaser.Geom.Rectangle(width/2-300,height/2-150,600,300), Phaser.Geom.Rectangle.Contains).once('pointerdown',()=>this.closeNote());
+    this.input.keyboard.once('keydown-SPACE', this.closeNote, this);
   }
 
   closeNote() {
     if (!this.readingNote) return;
     this.readingNote = false;
+    this.input.keyboard.off('keydown-SPACE',this.closeNote,this);
+    this.physics.resume();
     this.noteOverlay.destroy();
     this.noteBackground.destroy();
     this.noteContent.destroy();

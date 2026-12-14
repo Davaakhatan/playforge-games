@@ -22,7 +22,7 @@ export default class GameScene extends Phaser.Scene {
     this.createLevel();
 
     // Player
-    this.player = this.physics.add.sprite(100, height - 150, 'keeper').setDisplaySize(52, 64).setCollideWorldBounds(true).setBounce(0.1);
+    this.player = this.physics.add.sprite(100, height - 150, 'keeper').setDisplaySize(52, 64).setCollideWorldBounds(true).setBounce(0);
     this.player.body.setSize(this.player.width * 0.76, this.player.height * 0.95);
 
     // Enemies
@@ -76,7 +76,8 @@ export default class GameScene extends Phaser.Scene {
 
     platformData.forEach(p => {
       for (let i = 0; i < p.count; i++) {
-        this.platforms.create(p.x + i * 70, p.y, 'brick-wall').setDisplaySize(70, 32).refreshBody();
+        const ledge=this.platforms.create(p.x + i * 70, p.y, 'brick-wall').setDisplaySize(70, 32).refreshBody();
+        Object.assign(ledge.body.checkCollision,{left:false,right:false,down:false});
       }
     });
 
@@ -148,7 +149,8 @@ export default class GameScene extends Phaser.Scene {
 
     // Player movement
     const speed = 250;
-    const onGround = this.player.body.touching.down;
+    const onGround = this.player.body.touching.down || this.player.body.blocked.down;
+    if(onGround)this.canDoubleJump=true;
 
     if (this.cursors.left.isDown || this.wasd.left.isDown) {
       this.player.setVelocityX(-speed);
@@ -182,10 +184,10 @@ export default class GameScene extends Phaser.Scene {
       let dir = enemy.getData('direction');
 
       if (enemy.getData('type') === 'ghost') {
-        enemy.y += Math.sin(Date.now() / 500) * 0.5;
+        enemy.y = this.cameras.main.height - 490 + Math.sin(time / 500) * 16;
       }
 
-      enemy.x += dir * 1.5;
+      enemy.x += dir * 90 * delta/1000;
       if (enemy.x > startX + patrol || enemy.x < startX - patrol) {
         dir *= -1;
         enemy.setData('direction', dir);
@@ -200,6 +202,8 @@ export default class GameScene extends Phaser.Scene {
   }
 
   collectSoul(player, soul) {
+    if (!soul.body?.enable || this.levelComplete) return;
+    soul.body.enable=false;
     this.tweens.add({ targets: soul, scale: 1, alpha: 0, y: soul.y - 50, duration: 200, onComplete: () => soul.destroy() });
     this.soulsCollected++;
     this.soulsText.setText(`Souls: ${this.soulsCollected}/${this.totalSouls}`);
@@ -211,7 +215,7 @@ export default class GameScene extends Phaser.Scene {
 
   unlockExit() {
     this.exit.setAlpha(1).setTint(0x00ff00);
-    this.tweens.add({ targets: this.exit, scale: 0.9, duration: 500, yoyo: true, repeat: -1 });
+    this.tweens.add({ targets: this.exit, alpha: 0.6, duration: 500, yoyo: true, repeat: -1 });
     this.add.text(this.cameras.main.width / 2, 100, 'EXIT UNLOCKED!', { fontSize: '32px', color: '#00ff00', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5);
   }
 

@@ -776,7 +776,7 @@ export default class GameScene extends Phaser.Scene {
       Math.min(1, dt * 10)
     );
 
-    const angularSpeed = this.player.baseSpeed + this.stage * 0.05 + Math.min(this.combo, 30) * 0.018;
+    const angularSpeed = this.player.baseSpeed + Math.min(this.stage, 18) * 0.05 + Math.min(this.combo, 30) * 0.018;
     this.player.angle += this.player.direction * angularSpeed * dt;
     this.updatePlayerPosition();
 

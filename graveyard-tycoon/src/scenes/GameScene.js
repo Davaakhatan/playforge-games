@@ -89,7 +89,9 @@ export default class GameScene extends Phaser.Scene {
   }
 
   placeItem(x, y) {
-    if (!this.selectedItem || this.money < this.selectedItem.cost) return;
+    if (!this.selectedItem) return;
+    if(this.money<this.selectedItem.cost){this.selectedText.setText('Need $'+this.selectedItem.cost);return}
+    this.selectedText.setText(this.selectedItem.name);
 
     // Snap to grid
     const gridX = Math.floor(x / 64) * 64 + 32;
@@ -123,7 +125,7 @@ export default class GameScene extends Phaser.Scene {
     this.visitors.push(visitor);
   }
 
-  update() {
+  update(time, delta) {
     const { width } = this.cameras.main;
 
     // Move visitors
@@ -138,7 +140,7 @@ export default class GameScene extends Phaser.Scene {
       if (dist < 10) {
         // Arrived - spend money and leave
         const spending = v.getData('spending');
-        this.money += spending;
+        this.money += spending; this.earned+=spending;
         this.moneyText.setText(`Money: $${this.money}`);
 
         // Leave
@@ -146,8 +148,8 @@ export default class GameScene extends Phaser.Scene {
         return false;
       }
 
-      v.x += (dx / dist) * 1.5;
-      v.y += (dy / dist) * 1.5;
+      v.x += (dx / dist) * 90 * delta / 1000;
+      v.y += (dy / dist) * 90 * delta / 1000;
       return true;
     });
   }

@@ -91,7 +91,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   startWave() {
-    if (this.waveActive) return;
+    if (this.waveActive || this.lives<=0) return;
     this.waveActive = true;
     this.wave++;
     this.waveText.setText(`Wave: ${this.wave}`);
@@ -104,6 +104,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   spawnEnemy(type) {
+    if (this.lives <= 0) return;
     this.pending--;
     const enemy = this.add.image(this.waypoints[0].x, this.waypoints[0].y, type).setDisplaySize(52,58);
     enemy.setData('type', type);
@@ -185,7 +186,7 @@ export default class GameScene extends Phaser.Scene {
     enemy.getData('hpBar').destroy();
     this.enemies.splice(idx, 1);
     enemy.destroy();
-    if (this.lives <= 0) this.gameOver();
+    if (this.lives === 0) this.gameOver();
   }
 
   gameOver() {

@@ -1867,7 +1867,8 @@ export default class GameScene extends Phaser.Scene {
       case 'rapid':
         this.isRapidFire = true;
         this.showPowerupText('RAPID FIRE!', '#ffff00');
-        this.time.delayedCall(6000, () => {
+        this.rapidTimer?.remove();
+        this.rapidTimer=this.time.delayedCall(6000, () => {
           this.isRapidFire = false;
         });
         break;
@@ -1877,7 +1878,8 @@ export default class GameScene extends Phaser.Scene {
         this.shieldSprite.setVisible(true);
         this.showPowerupText('SHIELD!', '#00ffff');
         const shieldDuration = 6000 + this.shieldLevel * 2000;
-        this.time.delayedCall(shieldDuration, () => {
+        this.shieldReset?.remove();
+        this.shieldReset=this.time.delayedCall(shieldDuration, () => {
           this.isShieldActive = false;
           this.shieldSprite.setVisible(false);
         });

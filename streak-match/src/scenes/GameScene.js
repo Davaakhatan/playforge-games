@@ -19,6 +19,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   create(data) {
+    this.inputLocked=false;
     this.profile = loadProfile();
     this.audioSystem = new StudyAudio(this);
     this.input.once('pointerdown', () => this.audioSystem.unlock());
@@ -637,7 +638,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   onMatchCardPicked(cardObject) {
-    if (!this.running || this.finished || cardObject.matched) {
+    if (this.inputLocked || !this.running || this.finished || cardObject.matched) {
       return;
     }
 
@@ -672,7 +673,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   answerFlash(option) {
-    if (!this.running || this.finished || option.locked) {
+    if (this.inputLocked || !this.running || this.finished || option.locked) {
       return;
     }
 
@@ -785,7 +786,9 @@ export default class GameScene extends Phaser.Scene {
       }
     });
 
+    this.inputLocked=true;
     this.time.delayedCall(220, () => {
+      this.inputLocked=false;
       visuals.filter(Boolean).forEach((visual) => {
         if (visual.matched) {
           return;
