@@ -911,6 +911,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   tryEscape(player, gate) {
+    if (this.escaped || this.caught || this.readingNote) return;
     if (this.keysCollected < this.keysNeeded) {
       // Show message
       if (!this.gateMessage) {
@@ -932,6 +933,8 @@ export default class GameScene extends Phaser.Scene {
 
     // Escape successful!
     this.escaped = true;
+    this.player.setVelocity(0);
+    this.physics.pause();
     this.cameras.main.flash(1000, 255, 255, 255);
     this.time.delayedCall(1000, () => {
       this.scene.start('GameOverScene', {
@@ -944,7 +947,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   caughtByEnemy(enemy) {
-    if (this.caught || this.isHiding) return;
+    if (this.caught || this.escaped || this.isHiding || this.readingNote) return;
 
     this.caught = true;
     this.player.setVelocity(0);
@@ -975,6 +978,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   sanityDeath() {
+    if (this.caught || this.escaped) return;
     this.caught = true;
 
     // Madness effect
