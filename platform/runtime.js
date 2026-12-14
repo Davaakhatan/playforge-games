@@ -3,7 +3,7 @@ const slug = document.body.dataset.game;
 const move = ['A', 'W', 'S', 'D'];
 const layouts = {
   'graveyard-roguelike': [...move, 'Space'],
-  'graveyard-horror': [...move, 'Shift', 'E'],
+  'graveyard-horror': [...move, 'Shift', 'E', 'Space'],
   'graveyard-shooter': move,
   'graveyard-platformer': ['A', 'D', 'Space'],
   'graveyard-runner': ['W', 'S', 'Space'],
@@ -15,6 +15,7 @@ const labels = {
   S: '↓',
   D: '→',
   Space:
+    slug === 'graveyard-horror' ? 'Close note' :
     slug === 'graveyard-runner' || slug === 'graveyard-platformer'
       ? 'Jump'
       : slug === 'graveyard-roguelike'
